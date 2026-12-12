@@ -46,6 +46,11 @@
       "path": "data/monsters/ruberangis_lv3.json"
     },
     {
+      "id": "delmeze_lv4",
+      "name": "邪蒼鎧デルメゼ Lv4",
+      "path": "data/monsters/delmeze_lv4.json"
+    },
+    {
       "id": "shido",
       "name": "シドー（宿敵）",
       "path": "data/monsters/shido.json"
