@@ -1,4 +1,12 @@
 import './style.css'
+import tauriConfig from '../src-tauri/tauri.conf.json'
+import {
+  adjustShizetsuTimer,
+  getShizetsuTimerState,
+  startShizetsuTimer,
+  stopShizetsuTimer,
+  type ShizetsuPhase,
+} from './shizetsuTimer'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   adjustRuberangisTimer,
@@ -90,8 +98,7 @@ const appWindow = isTauri ? getCurrentWindow() : null
 
 // ===== 3. アプリ情報 =====
 // 配布時に画面へ表示するアプリ本体のバージョン。
-// package.json / tauri.conf.json の version と合わせて更新する。
-const APP_VERSION = 'v0.2.0'
+const APP_VERSION = `v${tauriConfig.version}`
 
 let manifest: Manifest | null = null
 let rotationData: RotationData | null = null
@@ -381,6 +388,37 @@ const startRuberangisCalamity = (mode: 'circle' | 'grand') => {
   moveToPhase('HP50')
 }
 
+const renderShizetsuTimer = () => {
+  const { currentPhase, finished } = getShizetsuTimerState()
+  const buttons = (['HP50', 'HP25'] as const).map((phase) => `
+    <button type="button" data-shizetsu-phase="${phase}"
+      class="ruberangis-timer-button shizetsu-${phase.toLowerCase()}${currentPhase === phase ? ' active' : ''}"
+      aria-pressed="${currentPhase === phase}">
+      ${phase}の死絶タイマー
+    </button>
+  `).join('')
+  const status = currentPhase ? `🔊 ${currentPhase}の死絶タイマー動作中`
+    : finished ? '境界終了' : '🔇 停止中'
+
+  return `
+    <section class="ruberangis-timer-panel">
+      <div class="ruberangis-timer-main-buttons">${buttons}</div>
+      <div class="ruberangis-timer-adjust-buttons">
+        <button type="button" class="ruberangis-timer-adjust-button"
+          data-shizetsu-adjust-minus ${currentPhase ? '' : 'disabled'}>−0.5秒</button>
+        <button type="button" class="ruberangis-timer-adjust-button"
+          data-shizetsu-adjust-plus ${currentPhase ? '' : 'disabled'}>＋0.5秒</button>
+      </div>
+      <div class="ruberangis-timer-status-row">
+        <p class="ruberangis-timer-status ${currentPhase ? 'is-running' : 'is-stopped'}"
+          role="status">${status}</p>
+        <button type="button" class="ruberangis-timer-mini-button ruberangis-timer-stop"
+          data-shizetsu-stop ${currentPhase ? '' : 'disabled'}>停止</button>
+      </div>
+    </section>
+  `
+}
+
 const getPhaseLayoutClass = (phase: Phase) => {
   const columns = phase.layout?.columns
 
@@ -619,6 +657,8 @@ const renderApp = () => {
       })()
     : ''
 
+  const shizetsuTimerHtml = monster.id === 'shido' ? renderShizetsuTimer() : ''
+
 const settingsPanelHtml = isSettingsOpen
   ? `
     <section class="settings-panel">
@@ -656,7 +696,7 @@ const settingsPanelHtml = isSettingsOpen
       </label>
 
       <section class="settings-group">
-        <h4>ルベランギスタイマー</h4>
+        <h4>ルベランギスタイマー・死絶タイマー</h4>
 
         <div class="settings-choice-row">
           <span>事前読み上げ</span>
@@ -690,11 +730,11 @@ const settingsPanelHtml = isSettingsOpen
             ${ruberangisPlayNextVoice ? 'checked' : ''}
             data-ruberangis-next-voice
           >
-          <span>次案内を再生する</span>
+          <span>次案内を再生する（ルベランギスのみ）</span>
         </label>
 
         <div class="settings-choice-row">
-          <span>メトロノーム</span>
+          <span>メトロノーム（ルベランギスのみ）</span>
           <div class="settings-choice-buttons settings-choice-buttons-3">
             <label class="settings-choice">
               <input
@@ -853,6 +893,7 @@ const settingsPanelHtml = isSettingsOpen
           </div>
 
           ${ruberangisTimerHtml}
+          ${shizetsuTimerHtml}
         </section>
 
         ${settingsPanelHtml}
@@ -1153,6 +1194,31 @@ const bindEvents = () => {
     renderApp()
   })
 
+  document.querySelectorAll<HTMLButtonElement>('[data-shizetsu-phase]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const phase = button.dataset.shizetsuPhase as ShizetsuPhase
+      startShizetsuTimer(phase, {
+        leadSeconds: ruberangisLeadSeconds,
+        voiceVolume: ruberangisVoiceVolume / 100,
+        seVolume: ruberangisSeVolume / 100,
+      }, renderApp)
+      moveToPhase(phase)
+    })
+  })
+
+  document.querySelector<HTMLButtonElement>('[data-shizetsu-adjust-minus]')?.addEventListener('click', () => {
+    adjustShizetsuTimer(-1)
+  })
+
+  document.querySelector<HTMLButtonElement>('[data-shizetsu-adjust-plus]')?.addEventListener('click', () => {
+    adjustShizetsuTimer(1)
+  })
+
+  document.querySelector<HTMLButtonElement>('[data-shizetsu-stop]')?.addEventListener('click', () => {
+    stopShizetsuTimer()
+    renderApp()
+  })
+
   ruberangisCircleButton?.addEventListener('click', () => {
     startRuberangisCalamity('circle')
   })
@@ -1232,6 +1298,7 @@ const bindEvents = () => {
     }
 
     stopRuberangisTimer()
+    stopShizetsuTimer()
 
     selectedManifestMonsterIndex = nextIndex
     selectedMonsterIndex = 0

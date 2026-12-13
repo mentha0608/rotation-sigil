@@ -172,14 +172,16 @@ h1 {
   background: rgba(37, 99, 235, 0.52);
 }
 
-.phase-tab.phase-hp50_25.active {
+.phase-tab.phase-hp50_25.active,
+.shizetsu-hp50.active {
   border-color: #facc15;
   color: #fff7cc;
   background: rgba(202, 138, 4, 0.48);
   box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.18);
 }
 
-.phase-tab.phase-hp25_0.active {
+.phase-tab.phase-hp25_0.active,
+.shizetsu-hp25.active {
   border-color: #fb7185;
   color: #ffe4e6;
   background: rgba(190, 18, 60, 0.48);
@@ -1497,4 +1499,28 @@ body.overlay .rotation-list-grid.layout-columns-4 > .rotation-card.span-two {
   .rotation-card .action-list.compact.action-columns-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.ruberangis-timer-button.shizetsu-hp50 {
+  border-color: rgb(202, 138, 4);
+}
+
+.ruberangis-timer-button.shizetsu-hp25 {
+  border-color: rgb(190, 18, 60);
+}
+
+.ruberangis-timer-button.shizetsu-hp50.active {
+  background: rgba(202, 138, 4, 0.48);
+}
+
+body.overlay .ruberangis-timer-button.shizetsu-hp50.active {
+  background: rgba(202, 138, 4, var(--overlay-control-active-bg));
+}
+
+.ruberangis-timer-button.shizetsu-hp25.active {
+  background: rgba(190, 18, 60, 0.48);
+}
+
+body.overlay .ruberangis-timer-button.shizetsu-hp25.active {
+  background: rgba(190, 18, 60, var(--overlay-control-active-bg));
 }
