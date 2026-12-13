@@ -388,6 +388,15 @@ const startRuberangisCalamity = (mode: 'circle' | 'grand') => {
   moveToPhase('HP50')
 }
 
+const startShidoBoundary = (phase: ShizetsuPhase) => {
+  startShizetsuTimer(phase, {
+    leadSeconds: ruberangisLeadSeconds,
+    voiceVolume: ruberangisVoiceVolume / 100,
+    seVolume: ruberangisSeVolume / 100,
+  }, renderApp)
+  moveToPhase(phase)
+}
+
 const renderShizetsuTimer = () => {
   const { currentPhase, finished } = getShizetsuTimerState()
   const buttons = (['HP50', 'HP25'] as const).map((phase) => `
@@ -942,6 +951,23 @@ const movePhase = (direction: 1 | -1) => {
   renderApp()
 }
 
+const startTimerShortcut = (isUpper: boolean) => {
+  const monster = getCurrentMonster()
+  if (!monster) return false
+
+  if (monster.id === 'shido') {
+    startShidoBoundary(isUpper ? 'HP50' : 'HP25')
+    return true
+  }
+
+  if (getRuberangisLevel(monster)) {
+    startRuberangisCalamity(isUpper ? 'circle' : 'grand')
+    return true
+  }
+
+  return false
+}
+
 window.addEventListener('keydown', async (event) => {
   if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'd') {
     event.preventDefault()
@@ -959,6 +985,16 @@ window.addEventListener('keydown', async (event) => {
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement
   ) {
+    return
+  }
+
+  if (
+    event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey &&
+    (event.code === 'F9' || event.code === 'F10')
+  ) {
+    if (!event.repeat && startTimerShortcut(event.code === 'F9')) {
+      event.preventDefault()
+    }
     return
   }
 
@@ -1033,31 +1069,13 @@ window.addEventListener('wheel', (event) => {
   }, 150)
 })
 
-// ===== 9.7 マウスサイドボタンでカラミティ開始 =====
-// 実機確認済みのM705割り当て：
-//   上側サイドボタン（event.button === 4）→ サークルカラミティ
-//   下側サイドボタン（event.button === 3）→ グランドカラミティ
-//
-// WebViewがアクティブな時だけ有効。
-// ルベランギス以外では何もしない。
+// ===== 9.7 マウスサイドボタンでタイマー開始 =====
+// 上側（button 4）と下側（button 3）をボス画面の左・右の開始ボタンに対応させる。
 
 window.addEventListener('mousedown', (event) => {
-  const monster = getCurrentMonster()
+  if (event.button !== 4 && event.button !== 3) return
 
-  if (!monster || !getRuberangisLevel(monster)) {
-    return
-  }
-
-  if (event.button === 4) {
-    event.preventDefault()
-    startRuberangisCalamity('circle')
-    return
-  }
-
-  if (event.button === 3) {
-    event.preventDefault()
-    startRuberangisCalamity('grand')
-  }
+  if (startTimerShortcut(event.button === 4)) event.preventDefault()
 })
 
 // ===== 10. イベント設定 =====
@@ -1197,12 +1215,7 @@ const bindEvents = () => {
   document.querySelectorAll<HTMLButtonElement>('[data-shizetsu-phase]').forEach((button) => {
     button.addEventListener('click', () => {
       const phase = button.dataset.shizetsuPhase as ShizetsuPhase
-      startShizetsuTimer(phase, {
-        leadSeconds: ruberangisLeadSeconds,
-        voiceVolume: ruberangisVoiceVolume / 100,
-        seVolume: ruberangisSeVolume / 100,
-      }, renderApp)
-      moveToPhase(phase)
+      startShidoBoundary(phase)
     })
   })
 

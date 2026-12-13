@@ -495,7 +495,7 @@ const options = {
   metronomeInterval: 0 as 0 | 5 | 10,
   voiceVolume: 0.7,
   seVolume: 0.85,
-  audioBasePath: '/audio/',
+  audioBasePath: `${import.meta.env.BASE_URL}audio/`,
 }
 
 let onTickCallback: ((snapshot: RuberangisTimerSnapshot) => void) | null = null
