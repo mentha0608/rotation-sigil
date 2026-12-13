@@ -56,6 +56,11 @@
       "path": "data/monsters/shido.json"
     },
     {
+      "id": "shido_timer",
+      "name": "シドー（死絶タイマー）",
+      "path": "data/monsters/shido.json"
+    },
+    {
       "id": "mildrath",
       "name": "ミルドラース（宿敵）",
       "path": "data/monsters/mildrath.json"

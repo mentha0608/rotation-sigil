@@ -72,6 +72,7 @@ export type RuberangisTimerSnapshot = {
 }
 
 const NEXT_ANNOUNCE_DELAY_MS = 6500
+const RECOVERY_ELAPSED_MS = 1500
 const ADJUST_STEP_MS = 500
 
 const VOICE_PARTS: Record<string, VoicePart> = {
@@ -661,9 +662,13 @@ const playLeadVoice = (phase: TimerPhase | null) => {
   void playHowlSequence(buildAudioFiles(phase.leadParts))
 }
 
-const playNextVoice = (phase: TimerPhase | null) => {
-  if (!phase || !options.playNextVoice) return
-  void playHowlSequence(buildAudioFiles(phase.nextParts))
+const playNextVoice = (phase: TimerPhase | null, fromRecovery = false) => {
+  if (!phase || (!fromRecovery && !options.playNextVoice)) return
+
+  const parts = fromRecovery && phase.nextParts.length === 0
+    ? ['s_tsugi', ...phase.leadParts]
+    : phase.nextParts
+  void playHowlSequence(buildAudioFiles(parts))
 }
 
 const playFiveSecondsVoice = () => {
@@ -764,11 +769,12 @@ export const setRuberangisTimerLevel = (level: RuberangisLevel) => {
 }
 
 /**
- * サークル / グランドのタイマーを初回床から開始。
+ * サークル / グランドを開始。押し忘れ時は2回目の床から案内する。
  */
 export const startRuberangisTimer = (
   mode: CalamityMode,
   level?: RuberangisLevel,
+  recoverFromFirstFloor = false,
 ) => {
   if (level) {
     state.level = level
@@ -778,14 +784,19 @@ export const startRuberangisTimer = (
 
   const modeConfig = LEVELS[state.level][mode]
 
+  const remainingMs = recoverFromFirstFloor
+    ? modeConfig.loopLapMs[0] - RECOVERY_ELAPSED_MS
+    : modeConfig.initialDelayMs
+
   state.mode = mode
-  state.phaseIndex = 0
-  state.lapIndex = -1
+  state.phaseIndex = recoverFromFirstFloor ? 1 % modeConfig.phases.length : 0
+  state.lapIndex = recoverFromFirstFloor ? 0 : -1
   state.running = true
-  state.targetPerfMs = nowPerfMs() + modeConfig.initialDelayMs
+  state.targetPerfMs = nowPerfMs() + remainingMs
 
   resetAnnouncementFlags()
-  emitTick(modeConfig.initialDelayMs)
+  emitTick(remainingMs)
+  if (recoverFromFirstFloor) playNextVoice(getPhase(), true)
   tick()
 }
 

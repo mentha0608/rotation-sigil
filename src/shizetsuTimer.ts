@@ -1,7 +1,12 @@
 import { Howl } from 'howler'
 
 export type ShizetsuPhase = 'HP50' | 'HP25'
+export type ShizetsuFirstFloorSeconds = 4 | 5 | 6
+export type ShizetsuPartySize = 4 | 8
 type TimerOptions = {
+  partySize: ShizetsuPartySize
+  firstFloorSeconds: ShizetsuFirstFloorSeconds
+  recoverFromFirstFloor?: boolean
   leadSeconds: 7 | 10
   voiceVolume: number
   seVolume: number
@@ -11,6 +16,8 @@ const timing = {
   HP50: { floorInterval: 14_000, duration: 59_000 },
   HP25: { floorInterval: 12_500, duration: 89_000 },
 } satisfies Record<ShizetsuPhase, { floorInterval: number; duration: number }>
+
+const RECOVERY_ELAPSED_MS = 1500
 
 const voices = {
   floor: 'sh_kimasu.wav',
@@ -28,6 +35,9 @@ type ScheduledEvent = {
 const scheduled = new Map<number, ScheduledEvent>()
 const timeSignal = new Howl({
   src: [`${import.meta.env.BASE_URL}audio/timeSignal.mp3`],
+})
+const recoverySignal = new Howl({
+  src: [`${import.meta.env.BASE_URL}audio/sh_recovery.wav`],
 })
 let currentPhase: ShizetsuPhase | null = null
 let finished = false
@@ -60,6 +70,7 @@ export function stopShizetsuTimer() {
   scheduled.clear()
   voiceSounds.forEach((sound) => sound.stop())
   timeSignal.stop()
+  recoverySignal.stop()
   currentPhase = null
   finished = false
 }
@@ -72,6 +83,11 @@ export function startShizetsuTimer(
   const startedAt = performance.now()
   stopShizetsuTimer()
   currentPhase = phase
+
+  if (options.recoverFromFirstFloor && options.seVolume > 0) {
+    recoverySignal.volume(options.seVolume)
+    recoverySignal.play()
+  }
 
   const schedule = (elapsed: number, action: () => void, tolerance = Infinity) => {
     queueEvent({ deadline: startedAt + elapsed, action, tolerance })
@@ -93,15 +109,24 @@ export function startShizetsuTimer(
     }, 350)
   }
 
-  const { floorInterval, duration } = timing[phase]
-  for (let floor = 4000; floor < duration; floor += floorInterval) {
-    schedule(Math.max(0, floor - 5000), () => playVoice(voices.floor), 750)
-    scheduleSignal(floor)
+  const { floorInterval, duration: fourPlayerDuration } = timing[phase]
+  const duration = options.partySize === 8 && phase === 'HP25' ? 59_000 : fourPlayerDuration
+  const firstFloorMs = options.firstFloorSeconds * 1000
+  const offset = options.recoverFromFirstFloor ? firstFloorMs + RECOVERY_ELAPSED_MS : 0
+  const firstScheduledFloor = options.recoverFromFirstFloor
+    ? firstFloorMs + floorInterval
+    : firstFloorMs
+
+  for (let floor = firstScheduledFloor; floor < duration; floor += floorInterval) {
+    const remaining = floor - offset
+    schedule(Math.max(0, remaining - 5000), () => playVoice(voices.floor), 750)
+    scheduleSignal(remaining)
   }
 
-  schedule(duration - options.leadSeconds * 1000, () => playVoice(voices.end), 750)
-  scheduleSignal(duration)
-  schedule(duration, () => {
+  const end = duration - offset
+  schedule(end - options.leadSeconds * 1000, () => playVoice(voices.end), 750)
+  scheduleSignal(end)
+  schedule(end, () => {
     currentPhase = null
     finished = true
     onFinish()

@@ -6,6 +6,8 @@ import {
   startShizetsuTimer,
   stopShizetsuTimer,
   type ShizetsuPhase,
+  type ShizetsuFirstFloorSeconds,
+  type ShizetsuPartySize,
 } from './shizetsuTimer'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
@@ -107,8 +109,11 @@ let selectedMonsterIndex = 0
 let selectedPhaseIndex = 0
 let selectedPatternIndex = 0
 let isSettingsOpen = false
+let showShidoTimerRotation = false
+let shizetsuPartySize: ShizetsuPartySize = 4
 let overlayOpacity = 50
 let combatFontScale = 100
+let shizetsuFirstFloorSeconds: ShizetsuFirstFloorSeconds = 5
 let ruberangisLeadSeconds: 7 | 10 = 7
 let ruberangisPlayNextVoice = true
 let ruberangisMetronomeInterval: 0 | 5 | 10 = 0
@@ -124,6 +129,7 @@ const STORAGE_KEYS = {
   monsterId: 'rotation-sigil:selectedMonsterId',
   overlayOpacity: 'rotation-sigil:overlayOpacity',
   combatFontScale: 'rotation-sigil:combatFontScale',
+  shizetsuFirstFloorSeconds: 'rotation-sigil:shizetsuFirstFloorSeconds',
   ruberangisLeadSeconds: 'rotation-sigil:ruberangisLeadSeconds',
   ruberangisPlayNextVoice: 'rotation-sigil:ruberangisPlayNextVoice',
   ruberangisMetronomeInterval: 'rotation-sigil:ruberangisMetronomeInterval',
@@ -153,6 +159,12 @@ const getSavedCombatFontScale = () => {
   )
 
   return Math.min(150, Math.max(100, value))
+}
+
+const parseShizetsuFirstFloorSeconds = (value: string | null): ShizetsuFirstFloorSeconds => {
+  if (value === '6') return 6
+  if (value === '4') return 4
+  return 5
 }
 
 const getSavedRuberangisLeadSeconds = (): 7 | 10 => {
@@ -363,7 +375,10 @@ const moveToPhase = (phaseNamePrefix: string) => {
 // 画面ボタンとマウスサイドボタンの両方から同じ処理を呼ぶ。
 // これにより、タイマー開始とHP段階移動の挙動を1か所で管理できる。
 
-const startRuberangisCalamity = (mode: 'circle' | 'grand') => {
+const startRuberangisCalamity = (
+  mode: 'circle' | 'grand',
+  recoverFromFirstFloor = false,
+) => {
   const monster = getCurrentMonster()
 
   if (!monster) {
@@ -376,7 +391,7 @@ const startRuberangisCalamity = (mode: 'circle' | 'grand') => {
     return
   }
 
-  startRuberangisTimer(mode, level)
+  startRuberangisTimer(mode, level, recoverFromFirstFloor)
 
   if (mode === 'circle') {
     // サークルカラミティ → HP90%帯
@@ -388,8 +403,14 @@ const startRuberangisCalamity = (mode: 'circle' | 'grand') => {
   moveToPhase('HP50')
 }
 
-const startShidoBoundary = (phase: ShizetsuPhase) => {
+const isShidoTimerSelected = () =>
+  manifest?.monsters[selectedManifestMonsterIndex]?.id === 'shido_timer'
+
+const startShidoBoundary = (phase: ShizetsuPhase, recoverFromFirstFloor = false) => {
   startShizetsuTimer(phase, {
+    partySize: shizetsuPartySize,
+    firstFloorSeconds: shizetsuFirstFloorSeconds,
+    recoverFromFirstFloor,
     leadSeconds: ruberangisLeadSeconds,
     voiceVolume: ruberangisVoiceVolume / 100,
     seVolume: ruberangisSeVolume / 100,
@@ -406,12 +427,26 @@ const renderShizetsuTimer = () => {
       ${phase}の死絶タイマー
     </button>
   `).join('')
+  const recoveryButtons = (['HP50', 'HP25'] as const).map((phase) => `
+    <button type="button" data-shizetsu-phase="${phase}" data-shizetsu-recover
+      class="ruberangis-timer-adjust-button shizetsu-${phase.toLowerCase()}">
+      ${phase} 押し忘れ用｜初回の床が出ている間に押す
+    </button>
+  `).join('')
   const status = currentPhase ? `🔊 ${currentPhase}の死絶タイマー動作中`
     : finished ? '境界終了' : '🔇 停止中'
 
   return `
     <section class="ruberangis-timer-panel">
+      <div class="shizetsu-party-controls">
+        <span class="${shizetsuPartySize === 4 ? 'selected' : ''}">4人用</span>
+        <button type="button" class="shizetsu-party-switch" role="switch"
+          aria-label="8人用タイマー" aria-checked="${shizetsuPartySize === 8}"
+          data-shizetsu-party ${currentPhase ? 'disabled' : ''}></button>
+        <span class="${shizetsuPartySize === 8 ? 'selected' : ''}">8人用</span>
+      </div>
       <div class="ruberangis-timer-main-buttons">${buttons}</div>
+      <div class="ruberangis-timer-adjust-buttons">${recoveryButtons}</div>
       <div class="ruberangis-timer-adjust-buttons">
         <button type="button" class="ruberangis-timer-adjust-button"
           data-shizetsu-adjust-minus ${currentPhase ? '' : 'disabled'}>−0.5秒</button>
@@ -421,6 +456,10 @@ const renderShizetsuTimer = () => {
       <div class="ruberangis-timer-status-row">
         <p class="ruberangis-timer-status ${currentPhase ? 'is-running' : 'is-stopped'}"
           role="status">${status}</p>
+        <label class="shizetsu-rotation-toggle">
+          <input type="checkbox" data-shido-rotation ${showShidoTimerRotation ? 'checked' : ''}>
+          <span>ローテ表を表示</span>
+        </label>
         <button type="button" class="ruberangis-timer-mini-button ruberangis-timer-stop"
           data-shizetsu-stop ${currentPhase ? '' : 'disabled'}>停止</button>
       </div>
@@ -627,6 +666,17 @@ const renderApp = () => {
               </button>
             </div>
 
+            <div class="ruberangis-timer-main-buttons ruberangis-timer-adjust-buttons">
+              <button class="ruberangis-timer-adjust-button ruberangis-timer-circle"
+                type="button" data-ruberangis-recover-circle>
+                押し忘れ用｜初回の黄色床が出ている間に押す
+              </button>
+              <button class="ruberangis-timer-adjust-button ruberangis-timer-grand"
+                type="button" data-ruberangis-recover-grand>
+                押し忘れ用｜初回の虹床が出ている間に押す
+              </button>
+            </div>
+
             <div class="ruberangis-timer-adjust-buttons">
               <button
                 class="ruberangis-timer-adjust-button"
@@ -666,7 +716,9 @@ const renderApp = () => {
       })()
     : ''
 
-  const shizetsuTimerHtml = monster.id === 'shido' ? renderShizetsuTimer() : ''
+  const shidoTimerSelected = isShidoTimerSelected()
+  const shizetsuTimerHtml = shidoTimerSelected ? renderShizetsuTimer() : ''
+  const rotationVisible = !shidoTimerSelected || showShidoTimerRotation
 
 const settingsPanelHtml = isSettingsOpen
   ? `
@@ -693,7 +745,7 @@ const settingsPanelHtml = isSettingsOpen
           >
       </label>
       <label class="settings-field">
-          <span>文字サイズ：${combatFontScale}% ※アプリ版のみ</span>
+          <span data-font-scale-label>文字サイズ：${combatFontScale}%</span>
           <input
             type="range"
             min="100"
@@ -708,7 +760,7 @@ const settingsPanelHtml = isSettingsOpen
         <h4>ルベランギスタイマー・死絶タイマー</h4>
 
         <div class="settings-choice-row">
-          <span>事前読み上げ</span>
+          <span>事前読み上げ（ルベランギス／死絶の境界終了）</span>
           <div class="settings-choice-buttons">
             <label class="settings-choice">
               <input
@@ -731,6 +783,24 @@ const settingsPanelHtml = isSettingsOpen
               <span>10秒</span>
             </label>
           </div>
+        </div>
+
+        <div class="settings-choice-row">
+          <span>死絶の初回床まで（シドーのみ）</span>
+          <div class="settings-choice-buttons settings-choice-buttons-3">
+            ${([6, 5, 4] as const).map((seconds) => `
+              <label class="settings-choice">
+                <input type="radio" name="shizetsu-first-floor" value="${seconds}"
+                  ${shizetsuFirstFloorSeconds === seconds ? 'checked' : ''}
+                  data-shizetsu-first-floor>
+                <span>${seconds}秒</span>
+              </label>
+            `).join('')}
+          </div>
+          <small>
+            ※6秒は吹き出しが出た瞬間、4秒は吹き出しが消える頃が目安です。<br>
+            ※魔法使い・竜術士で、シドーのHP表示の色変化を合図に押す場合は、6秒が目安です。
+          </small>
         </div>
 
         <label class="settings-check">
@@ -779,7 +849,7 @@ const settingsPanelHtml = isSettingsOpen
         </div>
 
         <label class="settings-field">
-          <span>VOICE音量：${ruberangisVoiceVolume}%</span>
+          <span>VOICE音量（タイマー共通）：${ruberangisVoiceVolume}%</span>
           <input
             type="range"
             min="0"
@@ -791,7 +861,7 @@ const settingsPanelHtml = isSettingsOpen
         </label>
 
         <label class="settings-field">
-          <span>SE音量：${ruberangisSeVolume}%</span>
+          <span>SE音量（タイマー共通）：${ruberangisSeVolume}%</span>
           <input
             type="range"
             min="0"
@@ -871,7 +941,7 @@ const settingsPanelHtml = isSettingsOpen
       <section class="panel">
         <div class="monster-header">
           <div>
-            <h2>${escapeHtml(monster.name)}${levelText}</h2>
+            <h2>${shidoTimerSelected ? `シドー（死絶タイマー）｜${shizetsuPartySize}人用` : escapeHtml(monster.name) + levelText}</h2>
             <p class="version">Data version: ${escapeHtml(rotationData.version)}</p>
           </div>
 
@@ -891,6 +961,8 @@ const settingsPanelHtml = isSettingsOpen
         ` : ''}
         </div>
         <section class="list-panel">
+          ${shizetsuTimerHtml}
+          ${rotationVisible ? `
           <div class="list-header phase-header">
             <div class="tabs phase-tabs phase-tabs-inline">
               ${phaseTabsHtml}
@@ -901,8 +973,8 @@ const settingsPanelHtml = isSettingsOpen
             ${rotationCardsHtml}
           </div>
 
+          ` : ''}
           ${ruberangisTimerHtml}
-          ${shizetsuTimerHtml}
         </section>
 
         ${settingsPanelHtml}
@@ -955,7 +1027,7 @@ const startTimerShortcut = (isUpper: boolean) => {
   const monster = getCurrentMonster()
   if (!monster) return false
 
-  if (monster.id === 'shido') {
+  if (isShidoTimerSelected()) {
     startShidoBoundary(isUpper ? 'HP50' : 'HP25')
     return true
   }
@@ -1137,18 +1209,23 @@ const bindEvents = () => {
     applyOverlayOpacity()
   })
 
+  const fontScaleLabel = document.querySelector<HTMLElement>('[data-font-scale-label]')
   fontScaleSlider?.addEventListener('input', () => {
-  combatFontScale = Number(fontScaleSlider.value)
+    combatFontScale = Number(fontScaleSlider.value)
+    localStorage.setItem(STORAGE_KEYS.combatFontScale, String(combatFontScale))
+    applyCombatFontScale()
 
-  localStorage.setItem(
-    STORAGE_KEYS.combatFontScale,
-    String(combatFontScale),
-  )
+    if (fontScaleLabel) fontScaleLabel.textContent = `文字サイズ：${combatFontScale}%`
+  })
 
-  applyCombatFontScale()
+  document.querySelectorAll<HTMLInputElement>('[data-shizetsu-first-floor]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return
 
-  renderApp()
-})
+      shizetsuFirstFloorSeconds = parseShizetsuFirstFloorSeconds(radio.value)
+      localStorage.setItem(STORAGE_KEYS.shizetsuFirstFloorSeconds, String(shizetsuFirstFloorSeconds))
+    })
+  })
 
   ruberangisLeadRadios.forEach((radio) => {
     radio.addEventListener('change', () => {
@@ -1215,8 +1292,24 @@ const bindEvents = () => {
   document.querySelectorAll<HTMLButtonElement>('[data-shizetsu-phase]').forEach((button) => {
     button.addEventListener('click', () => {
       const phase = button.dataset.shizetsuPhase as ShizetsuPhase
-      startShidoBoundary(phase)
+      startShidoBoundary(phase, button.hasAttribute('data-shizetsu-recover'))
     })
+  })
+
+  const shizetsuPartySwitch = document.querySelector<HTMLButtonElement>('[data-shizetsu-party]')
+  shizetsuPartySwitch?.addEventListener('click', () => {
+    if (getShizetsuTimerState().currentPhase) return
+
+    shizetsuPartySize = shizetsuPartySize === 4 ? 8 : 4
+    renderApp()
+    document.querySelector<HTMLButtonElement>('[data-shizetsu-party]')?.focus()
+  })
+
+  const shidoRotationToggle = document.querySelector<HTMLInputElement>('[data-shido-rotation]')
+  shidoRotationToggle?.addEventListener('change', () => {
+    showShidoTimerRotation = shidoRotationToggle.checked
+    renderApp()
+    document.querySelector<HTMLInputElement>('[data-shido-rotation]')?.focus()
   })
 
   document.querySelector<HTMLButtonElement>('[data-shizetsu-adjust-minus]')?.addEventListener('click', () => {
@@ -1238,6 +1331,14 @@ const bindEvents = () => {
 
   ruberangisGrandButton?.addEventListener('click', () => {
     startRuberangisCalamity('grand')
+  })
+
+  document.querySelector<HTMLButtonElement>('[data-ruberangis-recover-circle]')?.addEventListener('click', () => {
+    startRuberangisCalamity('circle', true)
+  })
+
+  document.querySelector<HTMLButtonElement>('[data-ruberangis-recover-grand]')?.addEventListener('click', () => {
+    startRuberangisCalamity('grand', true)
   })
 
   ruberangisAdjustMinusButton?.addEventListener('click', () => {
@@ -1398,6 +1499,9 @@ const loadRotationData = async () => {
 
 overlayOpacity = getSavedOverlayOpacity()
 combatFontScale = getSavedCombatFontScale()
+shizetsuFirstFloorSeconds = parseShizetsuFirstFloorSeconds(
+  localStorage.getItem(STORAGE_KEYS.shizetsuFirstFloorSeconds),
+)
 ruberangisLeadSeconds = getSavedRuberangisLeadSeconds()
 ruberangisPlayNextVoice = getSavedRuberangisPlayNextVoice()
 ruberangisMetronomeInterval = getSavedRuberangisMetronomeInterval()
