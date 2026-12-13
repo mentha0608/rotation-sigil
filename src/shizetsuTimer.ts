@@ -16,7 +16,10 @@ const voices = {
   floor: 'sh_kimasu.wav',
   end: 'sh_shuryo.wav',
 }
-const voiceSounds = new Map<string, Howl>()
+const voiceSounds = new Map(Object.values(voices).map((file) => [
+  file,
+  new Howl({ src: [`${import.meta.env.BASE_URL}audio/${file}`] }),
+]))
 type ScheduledEvent = {
   deadline: number
   action: () => void
@@ -70,14 +73,6 @@ export function startShizetsuTimer(
   stopShizetsuTimer()
   currentPhase = phase
 
-  for (const file of Object.values(voices)) {
-    if (!voiceSounds.has(file)) {
-      voiceSounds.set(file, new Howl({
-        src: [`${import.meta.env.BASE_URL}audio/${file}`],
-      }))
-    }
-  }
-
   const schedule = (elapsed: number, action: () => void, tolerance = Infinity) => {
     queueEvent({ deadline: startedAt + elapsed, action, tolerance })
   }
@@ -99,8 +94,8 @@ export function startShizetsuTimer(
   }
 
   const { floorInterval, duration } = timing[phase]
-  for (let floor = 6000; floor < duration; floor += floorInterval) {
-    schedule(floor - 5000, () => playVoice(voices.floor), 750)
+  for (let floor = 4000; floor < duration; floor += floorInterval) {
+    schedule(Math.max(0, floor - 5000), () => playVoice(voices.floor), 750)
     scheduleSignal(floor)
   }
 
