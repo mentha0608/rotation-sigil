@@ -32,6 +32,7 @@
 
 ## ダウンロード
 [Releases](../../releases) から最新版を取得してください。
+Web版は[こちら](https://mentha0608.github.io/rotation-sigil/)。
 
 
 
