@@ -53,6 +53,8 @@ type Keyword = {
 
 type PhaseLayout = {
   columns?: 1 | 2 | 3 | 4 | 5 | 6
+  strategy?: boolean
+  splitCenter?: boolean
 }
 
 type Phase = {
@@ -75,6 +77,9 @@ type Pattern = {
   tag?: string
   span?: 'full' | 2
   actionColumns?: 4
+  note?: string
+  noteOnly?: boolean
+  inline?: boolean
   actions: Action[]
 }
 
@@ -468,6 +473,9 @@ const renderShizetsuTimer = () => {
 }
 
 const getPhaseLayoutClass = (phase: Phase) => {
+  if (phase.layout?.strategy) {
+    return phase.layout.splitCenter ? ' layout-columns-3 strategy-grid split-center' : ' layout-columns-3 strategy-grid'
+  }
   const columns = phase.layout?.columns
 
   if (columns === 1) {
@@ -602,6 +610,11 @@ const renderApp = () => {
       const isActive = patternIndex === selectedPatternIndex ? ' active' : ''
       const spanClass = getPatternSpanClass(pattern, patternIndex, phase)
       const actionColumnsClass = pattern.actionColumns === 4 ? ' action-columns-4' : ''
+      const inlineClass = pattern.inline ? ' inline-actions' : ''
+      const noteHtml = pattern.note ? '<p class="strategy-note">' + highlightKeywords(pattern.note, monster.keywords) + '</p>' : ''
+      if (pattern.noteOnly) {
+        return '<article class="rotation-card span-full strategy-note-only"><h4>' + highlightKeywords(pattern.name, monster.keywords) + '</h4>' + noteHtml + '</article>'
+      }
 
   const actionsHtml = pattern.actions
     .map((action, actionIndex) => {
@@ -624,9 +637,10 @@ const renderApp = () => {
             <h4>${escapeHtml(pattern.name)}</h4>
           </div>
 
-          <ol class="action-list compact${actionColumnsClass}">
+          <ol class="action-list compact${actionColumnsClass}${inlineClass}">
             ${actionsHtml}
           </ol>
+          ${noteHtml}
         </article>
       `
     })

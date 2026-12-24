@@ -1,0 +1,297 @@
+{
+  "version": "2026.12.24",
+  "monsters": [
+    {
+      "id": "aulmod_lv3",
+      "name": "アウルモッド",
+      "level": "Lv3",
+      "keywords": [
+        {
+          "text": "振り下ろす怒号",
+          "style": "strong"
+        },
+        {
+          "text": "怒号",
+          "style": "strong"
+        },
+        {
+          "text": "超地烈スプラッシュ",
+          "style": "earth"
+        },
+        {
+          "text": "超地烈",
+          "style": "earth"
+        },
+        {
+          "text": "地烈",
+          "style": "earth"
+        },
+        {
+          "text": "終末の超激震",
+          "style": "earth"
+        },
+{
+          "text": "超激震",
+          "style": "earth"
+        },
+        {
+          "text": "激震",
+          "style": "earth"
+        },
+        {
+          "text": "死毒の旋風",
+          "style": "curse"
+        },
+        {
+          "text": "絶念の叫び",
+          "style": "scream"
+        },
+        {
+          "text": "おぞましいおたけび",
+          "style": "scream"
+        }
+      ],
+      "phases": [
+        {
+          "id": "hp95",
+          "name": "HP95%~",
+          "layout": {
+            "columns": 3,
+            "strategy": true
+          },
+          "patterns": [
+            {
+              "id": "95%",
+              "name": "円陣ローテ",
+              "actions": [
+                "運命の円陣",
+                "災禍 or ジャッジ",
+                "ダークネスブレス",
+                "振り下ろす怒号"
+              ]
+            },
+            {
+              "id": "90%",
+              "name": "結晶ローテ",
+              "actions": [
+                "運命の魔結晶",
+                "振り下ろす怒号",
+                "絶対零度",
+                "災禍 or ジャッジ"
+              ]
+            },
+            {
+              "id": "CT中",
+              "name": "結晶CT中ローテ",
+              "actions": [
+                "双紅の血陣",
+                "絶対零度"
+              ]
+            },
+            {
+              "id": "counter",
+              "name": "押し反撃",
+              "actions": [
+                {
+                  "text": "振り下ろす怒号",
+                  "mark": "反"
+                },
+                {
+                  "text": "終末の超激震",
+                  "mark": "反"
+                }
+              ],
+              "span": "full",
+              "note": "※HP75%までは叫び・おたけびに注意"
+            }
+          ]
+        },
+        {
+          "id": "hp75",
+          "name": "HP75%~",
+          "layout": {
+            "columns": 3,
+            "strategy": true,
+            "splitCenter": true
+          },
+          "patterns": [
+            {
+              "id": "初回",
+              "name": "円舞ローテ",
+              "actions": [
+                "終わりなき運命の円舞",
+                "絶対零度 or ダークネスブレス",
+                "怒号 or 地烈 or 激震",
+                "血陣 or 災禍",
+                {
+                  "text": "A/Bモード移行",
+                  "mark": "5"
+                }
+              ]
+            },
+            {
+              "id": "A",
+              "name": "⚠激震ランダム",
+              "actions": [
+                {
+                  "text": "怒号／超激震／超地烈／血陣／ジャッジメント",
+                  "mark": ""
+                }
+              ],
+              "inline": true
+            },
+            {
+              "id": "B",
+              "name": "Bランダム ★激震なし",
+              "actions": [
+                {
+                  "text": "ダークネスブレス",
+                  "mark": "・"
+                },
+                {
+                  "text": "死毒の旋風",
+                  "mark": "・"
+                },
+                {
+                  "text": "救われぬ災禍",
+                  "mark": "・"
+                }
+              ],
+              "note": "＋怒号／超地烈(Aと共通)"
+            },
+            {
+              "id": "C",
+              "name": "B抜けローテ",
+              "actions": [
+                "救われぬ災禍",
+                "絶対零度",
+                "振り下ろす怒号",
+                {
+                  "text": "Aモード移行",
+                  "mark": "4"
+                }
+              ]
+            },
+            {
+              "id": "counter",
+              "name": "押し反撃",
+              "actions": [
+                {
+                  "text": "振り下ろす怒号",
+                  "mark": "反"
+                },
+                {
+                  "text": "終末の超激震",
+                  "mark": "反"
+                }
+              ],
+              "span": "full",
+              "note": "※絶対零度がBランダム抜けの目印"
+            }
+          ]
+        },
+        {
+          "id": "hp50",
+          "name": "HP50%~",
+          "layout": {
+            "columns": 3,
+            "strategy": true
+          },
+          "patterns": [
+            {
+              "id": "沼",
+              "name": "沼ローテ",
+              "actions": [
+                "ジャッジメントロスト",
+                "絶念の沼",
+                "救われぬ災禍",
+                {
+                  "text": "A/Bモード移行",
+                  "mark": "4"
+                }
+              ]
+            },
+            {
+              "id": "A",
+              "name": "⚠激震ランダム",
+              "actions": [
+                {
+                  "text": "振り下ろす怒号",
+                  "mark": "・"
+                },
+                {
+                  "text": "終末の超激震",
+                  "mark": "・"
+                },
+                {
+                  "text": "超地烈スプラッシュ",
+                  "mark": "・"
+                },
+                {
+                  "text": "双紅の血陣",
+                  "mark": "・"
+                },
+                {
+                  "text": "ジャッジメントロスト",
+                  "mark": "・"
+                },
+                {
+                  "text": "Bモード移行",
+                  "mark": "・"
+                }
+              ]
+            },
+            {
+              "id": "B",
+              "name": "Bランダム ★激震なし",
+              "actions": [
+                {
+                  "text": "振り下ろす怒号",
+                  "mark": "・"
+                },
+
+                {
+                  "text": "超地烈※25%ではなし",
+                  "mark": "・"
+                },
+                {
+                  "text": "ダークネスブレス",
+                  "mark": "・"
+                },
+                {
+                  "text": "死毒の旋風",
+                  "mark": "・"
+                },
+                {
+                  "text": "救われぬ災禍",
+                  "mark": "・"
+                },
+                {
+                  "text": "沼ローテ移行",
+                  "mark": "・"
+                }
+              ]
+            },
+            {
+              "id": "counter",
+              "name": "押し反撃",
+              "actions": [
+                {
+                  "text": "振り下ろす怒号",
+                  "mark": "反"
+                },
+                {
+                  "text": "終末の超激震",
+                  "mark": "反"
+                }
+              ],
+              "span": "full",
+              "note": "※B抜けはジャッジメントロストが目印"
+            }
+
+          ]
+        }
+      ]
+    }
+  ]
+}

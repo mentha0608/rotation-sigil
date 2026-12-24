@@ -1590,3 +1590,71 @@ body.overlay .ruberangis-timer-button.shizetsu-hp25.active {
   cursor: default;
   opacity: 0.72;
 }
+
+/* Aulmod strategy grid */
+.rotation-list-grid.strategy-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+.strategy-grid.split-center {
+  grid-template-areas: "first a exit" "first b exit";
+  grid-template-rows: auto 1fr;
+}
+.strategy-grid.split-center > :nth-child(1) { grid-area: first; }
+.strategy-grid.split-center > :nth-child(2) { grid-area: a; }
+.strategy-grid.split-center > :nth-child(3) { grid-area: b; }
+.strategy-grid.split-center > :nth-child(4) { grid-area: exit; }
+.strategy-grid > .rotation-card,
+body.overlay .strategy-grid > .rotation-card {
+  display: block;
+  min-width: 0;
+}
+.strategy-grid .strategy-note {
+  margin: 8px 0 0;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(250, 204, 21, 0.10);
+  color: #fde68a;
+  font-size: calc(11px * var(--combat-font-scale));
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.strategy-grid .inline-actions li,
+body.overlay .strategy-grid .inline-actions li {
+  display: block;
+  font-size: calc(11px * var(--combat-font-scale));
+  line-height: 1.4;
+}
+.strategy-grid .inline-actions .action-index { display: none; }
+.strategy-grid .inline-actions .action-text { display: block; }
+.strategy-grid > .strategy-note-only {
+  cursor: default;
+  border-color: rgba(250, 204, 21, .45);
+}
+.strategy-grid .strategy-note-only h4 {
+  font-size: calc(15px * var(--combat-font-scale));
+  color: #fde68a;
+  margin: 0;
+}
+body.overlay .strategy-grid .strategy-note {
+  font-size: calc(9px * var(--combat-font-scale));
+  margin-top: 4px;
+  padding: 3px 5px;
+}
+body.overlay .strategy-grid .inline-actions li {
+  font-size: calc(9px * var(--combat-font-scale));
+}
+body.overlay .strategy-grid .strategy-note-only h4 {
+  font-size: calc(11px * var(--combat-font-scale));
+}
+@media (max-width: 720px) {
+  body:not(.overlay) .rotation-list-grid.strategy-grid {
+    grid-template-columns: 1fr;
+    grid-template-areas: none;
+    grid-template-rows: auto;
+  }
+  body:not(.overlay) .strategy-grid.split-center > .rotation-card {
+    grid-area: auto;
+  }
+}
