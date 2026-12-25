@@ -1658,3 +1658,56 @@ body.overlay .strategy-grid .strategy-note-only h4 {
     grid-area: auto;
   }
 }
+
+/* Aulmod Lv3: tallest phase controls the readout and button position. */
+.aulmod-rotation-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.aulmod-rotation-stack > .rotation-list-grid {
+  grid-area: 1 / 1;
+  align-self: start;
+  min-width: 0;
+}
+.aulmod-rotation-stack > .aulmod-hidden-phase {
+  visibility: hidden;
+  pointer-events: none;
+}
+.aulmod-rotation-stack .strategy-note-only {
+  padding: 6px 8px;
+}
+.aulmod-timer-readouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.aulmod-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, .25);
+  background: rgba(15, 23, 42, .65);
+  font-size: calc(11px * var(--combat-font-scale));
+}
+.aulmod-readout strong {
+  font-variant-numeric: tabular-nums;
+  font-size: calc(21px * var(--combat-font-scale));
+  line-height: 1.2;
+}
+.aulmod-readout small {
+  font-size: calc(9px * var(--combat-font-scale));
+  color: #cbd5e1;
+}
+.aulmod-circle-readout { color: #93c5fd; }
+.aulmod-avoid-readout { color: #fda4af; }
+.aulmod-main-button { width: 100%; min-height: 38px; }
+.aulmod-recover-button { margin-top: 5px; border-color: rgba(167, 139, 250, .65); }
+body.overlay .aulmod-main-button { min-height: 38px; }
+body.overlay .aulmod-readout { background: rgba(15, 23, 42, var(--overlay-row-bg)); }
+body.overlay .aulmod-readout strong { font-size: calc(18px * var(--combat-font-scale)); }

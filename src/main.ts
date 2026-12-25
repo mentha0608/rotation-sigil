@@ -1,4 +1,11 @@
 import './style.css'
+import {
+  startAulmodTimer,
+  stopAulmodTimer,
+  adjustAulmodTimer,
+  configureAulmodTimerVolume,
+  getAulmodTimerSnapshot,
+} from './aulmodTimer'
 import tauriConfig from '../src-tauri/tauri.conf.json'
 import {
   adjustShizetsuTimer,
@@ -199,6 +206,7 @@ const getSavedRuberangisVolume = (key: string, fallback: number) => {
 }
 
 const applyRuberangisTimerSettings = () => {
+  configureAulmodTimerVolume(ruberangisSeVolume / 100)
   configureRuberangisTimer({
     leadSeconds: ruberangisLeadSeconds,
     playNextVoice: ruberangisPlayNextVoice,
@@ -554,6 +562,35 @@ const renderError = (message: string) => {
 // 現在選択中のボス・HP段階・ローテをもとに、タブ・ローテカード・ボス選択を描画する。
 // Web版では一覧表示、スマホ/TauriではCSS側で選択中ローテのみ表示する。
 
+const updateAulmodTimerDisplay = () => {
+  const snapshot = getAulmodTimerSnapshot()
+  const format = (ms: number) => (Math.ceil(ms / 100) / 10).toFixed(1) + '秒'
+  const circle = document.querySelector<HTMLElement>('[data-aulmod-circle-time]')
+  const avoid = document.querySelector<HTMLElement>('[data-aulmod-avoid-time]')
+  const status = document.querySelector<HTMLElement>('[data-aulmod-status]')
+  if (circle) circle.textContent = snapshot.running
+    ? format(snapshot.circleRemainingMs) : '—'
+  if (avoid) avoid.textContent = !snapshot.running ? '—'
+    : snapshot.waitingForBlast ? '判定待ち' : format(snapshot.avoidRemainingMs)
+  if (status) status.textContent = !snapshot.running ? '停止中'
+    : snapshot.waitingForBlast ? '避難期限・爆発確認まで陣内'
+    : snapshot.inCircle ? '円陣中・指定色へ避難' : '計測中'
+}
+
+const beginAulmodTimer = (recover: boolean) => {
+  startAulmodTimer(recover, updateAulmodTimerDisplay)
+  // 通常開始で95%帯から円舞帯へ。50%帯・押し忘れ時は現在のタブを維持。
+  const monster = getCurrentMonster()
+  if (!recover && monster?.id === 'aulmod_lv3' && getCurrentPhase()?.id === 'hp95') {
+    const circlePhaseIndex = monster.phases.findIndex((phase) => phase.id === 'hp75')
+    if (circlePhaseIndex >= 0) {
+      selectedPhaseIndex = circlePhaseIndex
+      selectedPatternIndex = 0
+    }
+  }
+  renderApp()
+}
+
 const renderApp = () => {
   if (!rotationData) {
     renderError('rotationData が空です')
@@ -605,9 +642,10 @@ const renderApp = () => {
     })
     .join('')
 
-  const rotationCardsHtml = phase.patterns
+  const isAulmodLv3 = monster.id === 'aulmod_lv3'
+  const renderRotationCards = (phase: Phase, selected: number) => phase.patterns
     .map((pattern, patternIndex) => {
-      const isActive = patternIndex === selectedPatternIndex ? ' active' : ''
+      const isActive = patternIndex === selected ? ' active' : ''
       const spanClass = getPatternSpanClass(pattern, patternIndex, phase)
       const actionColumnsClass = pattern.actionColumns === 4 ? ' action-columns-4' : ''
       const inlineClass = pattern.inline ? ' inline-actions' : ''
@@ -645,6 +683,42 @@ const renderApp = () => {
       `
     })
     .join('')
+
+  const rotationCardsHtml = renderRotationCards(phase, selectedPatternIndex)
+  const rotationGridHtml = isAulmodLv3
+    ? `<div class="aulmod-rotation-stack">${monster.phases.map((item, index) => {
+        const active = index === selectedPhaseIndex
+        return `<div class="rotation-list-grid${getPhaseLayoutClass(item)}${active ? '' : ' aulmod-hidden-phase'}"
+          ${active ? '' : 'aria-hidden="true" inert'}>${renderRotationCards(item, active ? selectedPatternIndex : -1)}</div>`
+      }).join('')}</div>`
+    : `<div class="rotation-list-grid${getPhaseLayoutClass(phase)}">${rotationCardsHtml}</div>`
+
+  const aulmodRunning = getAulmodTimerSnapshot().running
+  const aulmodTimerHtml = isAulmodLv3 ? `
+    <section class="ruberangis-timer-panel aulmod-timer-panel">
+      <div class="aulmod-timer-readouts">
+        <div class="aulmod-readout aulmod-circle-readout">
+          <span>次の円陣出現</span>
+          <strong data-aulmod-circle-time>—</strong>
+        </div>
+        <div class="aulmod-readout aulmod-avoid-readout">
+          <span>避難期限（暫定）</span>
+          <strong data-aulmod-avoid-time>—</strong>
+        </div>
+      </div>
+      <button class="ruberangis-timer-button ruberangis-timer-circle aulmod-main-button"
+        type="button" data-aulmod-start>終わりなき運命の円舞</button>
+      <button class="ruberangis-timer-adjust-button aulmod-recover-button"
+        type="button" data-aulmod-recover>押し忘れ用｜円陣出現の約1秒後に押す</button>
+      <div class="ruberangis-timer-adjust-buttons">
+        <button class="ruberangis-timer-adjust-button" type="button" data-aulmod-minus ${aulmodRunning ? '' : 'disabled'}>−0.5秒</button>
+        <button class="ruberangis-timer-adjust-button" type="button" data-aulmod-plus ${aulmodRunning ? '' : 'disabled'}>＋0.5秒</button>
+      </div>
+      <div class="ruberangis-timer-status-row">
+        <p class="ruberangis-timer-status ${aulmodRunning ? 'is-running' : 'is-stopped'}" data-aulmod-status>停止中</p>
+        <button class="ruberangis-timer-mini-button ruberangis-timer-stop" type="button" data-aulmod-stop ${aulmodRunning ? '' : 'disabled'}>停止</button>
+      </div>
+    </section>` : ''
 
   const ruberangisTimerHtml = ruberangisLevel
     ? (() => {
@@ -983,12 +1057,11 @@ const settingsPanelHtml = isSettingsOpen
             </div>
           </div>
 
-          <div class="rotation-list-grid${getPhaseLayoutClass(phase)}">
-            ${rotationCardsHtml}
-          </div>
+          ${rotationGridHtml}
 
           ` : ''}
           ${ruberangisTimerHtml}
+          ${aulmodTimerHtml}
         </section>
 
         ${settingsPanelHtml}
@@ -998,6 +1071,7 @@ const settingsPanelHtml = isSettingsOpen
   `
 
   bindEvents()
+  updateAulmodTimerDisplay()
 }
 
 // ===== 9. スマホ用スクロール補助 =====
@@ -1043,6 +1117,11 @@ const startTimerShortcut = (isUpper: boolean) => {
 
   if (isShidoTimerSelected()) {
     startShidoBoundary(isUpper ? 'HP50' : 'HP25')
+    return true
+  }
+
+  if (monster.id === 'aulmod_lv3') {
+    beginAulmodTimer(!isUpper)
     return true
   }
 
@@ -1339,6 +1418,15 @@ const bindEvents = () => {
     renderApp()
   })
 
+  document.querySelector<HTMLButtonElement>('[data-aulmod-start]')?.addEventListener('click', () => beginAulmodTimer(false))
+  document.querySelector<HTMLButtonElement>('[data-aulmod-recover]')?.addEventListener('click', () => beginAulmodTimer(true))
+  document.querySelector<HTMLButtonElement>('[data-aulmod-minus]')?.addEventListener('click', () => adjustAulmodTimer(-1))
+  document.querySelector<HTMLButtonElement>('[data-aulmod-plus]')?.addEventListener('click', () => adjustAulmodTimer(1))
+  document.querySelector<HTMLButtonElement>('[data-aulmod-stop]')?.addEventListener('click', () => {
+    stopAulmodTimer()
+    renderApp()
+  })
+
   ruberangisCircleButton?.addEventListener('click', () => {
     startRuberangisCalamity('circle')
   })
@@ -1427,6 +1515,7 @@ const bindEvents = () => {
 
     stopRuberangisTimer()
     stopShizetsuTimer()
+    stopAulmodTimer()
 
     selectedManifestMonsterIndex = nextIndex
     selectedMonsterIndex = 0
