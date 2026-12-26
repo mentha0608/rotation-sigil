@@ -819,10 +819,7 @@ const settingsPanelHtml = isSettingsOpen
       </div>
 
       <div class="settings-body">
-        <p class="settings-note">
-          Rotation Sigil ${APP_VERSION}
-        </p>
-      <label class="settings-field">
+        <label class="settings-field">
           <span>不透明度</span>
           <input
             type="range"
@@ -973,6 +970,13 @@ const settingsPanelHtml = isSettingsOpen
         <p class="settings-note">
             標準タイトルバー表示は、自作バーで移動・終了ができなくなった場合の退避用です。
         </p>
+        <p class="settings-note" data-app-credits>
+  Rotation Sigil ${APP_VERSION}<br>
+  企画・開発：mentha0608<br>
+  CN：マイナ・キノ・ざらめ<br>
+  開発協力：ChatGPT（相棒）<br>
+  音声案内：VOICEVOX:四国めたん
+</p>
       </div>
     </section>
   `

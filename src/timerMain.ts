@@ -1,3 +1,4 @@
+import tauriConfig from '../src-tauri/tauri.conf.json'
 import { Howl } from 'howler'
 import { startRuberangisTimer, stopRuberangisTimer, adjustRuberangisTimer, configureRuberangisTimer, getRuberangisTimerSnapshot, isRuberangisAudioPlaying } from './ruberangisTimer'
 import { startAulmodTimer, stopAulmodTimer, adjustAulmodTimer, getAulmodTimerSnapshot, isAulmodAudioPlaying } from './aulmodTimer'
@@ -226,7 +227,7 @@ function settingsScreen(){
     segmented('next','次床案内',[{value:'true',text:'ON'},{value:'false',text:'OFF'}]):
     b==='aulmod'?segmented('aulDelay','開始猶予時間',[{value:'0',text:'±0秒・同時'},{value:'500',text:'＋0.5秒'},{value:'1000',text:'＋1.0秒'},{value:'1500',text:'＋1.5秒'},{value:'2000',text:'＋2.0秒・消える間際'}]):
     segmented('firstFloor','開始猶予時間',[{value:'6',text:'6秒・同時'},{value:'5',text:'5秒・約1秒猶予'},{value:'4',text:'4秒・消える間際'}])
-  return `<section class="settings-screen">${nav(true)}<h1>設定</h1><div class="setting-panel"><h2>共通音声設定</h2>${slider('音声案内の音量','voice','voice')}${slider('時報の音量','signal','signal')}${segmented('metro','メトロノーム',[{value:'0',text:'OFF'},{value:'10',text:'10秒毎'},{value:'5',text:'5秒毎'}])}${slider('メトロノームの音量','metroVolume','metro')}</div><div class="setting-panel"><h2>${titles[b]}設定</h2>${specific}</div><p class="saved">設定は自動保存</p></section>`
+  return `<section class="settings-screen">${nav(true)}<h1>設定</h1><div class="setting-panel"><h2>共通音声設定</h2>${slider('音声案内の音量','voice','voice')}${slider('時報の音量','signal','signal')}${segmented('metro','メトロノーム',[{value:'0',text:'OFF'},{value:'10',text:'10秒毎'},{value:'5',text:'5秒毎'}])}${slider('メトロノームの音量','metroVolume','metro')}</div><div class="setting-panel"><h2>${titles[b]}設定</h2>${specific}</div><p class="saved">設定は自動保存</p><p class="saved" data-app-credits>Rotation Sigil v${tauriConfig.version}<br>企画・開発：mentha0608<br>CN：マイナ・キノ・ざらめ<br>開発協力：ChatGPT（相棒）<br>音声案内：VOICEVOX:四国めたん</p></section>`
 }
 function render(){
   app.innerHTML=screen==='choose'?chooser():screen==='settings'?settingsScreen():timerScreen()
