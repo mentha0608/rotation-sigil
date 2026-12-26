@@ -872,6 +872,9 @@ export const configureRuberangisTimer = (
 /**
  * 現在状態の取得。
  */
+export const isRuberangisAudioPlaying = () =>
+  Boolean(activeVoiceHowl?.playing() || activeSeHowl?.playing())
+
 export const getRuberangisTimerSnapshot = (): RuberangisTimerSnapshot => {
   const remainingMs = state.running
     ? state.targetPerfMs - nowPerfMs()

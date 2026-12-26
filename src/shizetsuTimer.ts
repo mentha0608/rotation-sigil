@@ -1,4 +1,5 @@
 import { Howl } from 'howler'
+import { timerAudioBase } from './timerAudioPath'
 
 export type ShizetsuPhase = 'HP50' | 'HP25'
 export type ShizetsuFirstFloorSeconds = 4 | 5 | 6
@@ -10,6 +11,7 @@ type TimerOptions = {
   leadSeconds: 7 | 10
   voiceVolume: number
   seVolume: number
+  recoveryVolumeScale?: number
 }
 
 const timing = {
@@ -25,7 +27,7 @@ const voices = {
 }
 const voiceSounds = new Map(Object.values(voices).map((file) => [
   file,
-  new Howl({ src: [`${import.meta.env.BASE_URL}audio/${file}`] }),
+  new Howl({ src: [`${timerAudioBase()}${file}`] }),
 ]))
 type ScheduledEvent = {
   deadline: number
@@ -34,13 +36,27 @@ type ScheduledEvent = {
 }
 const scheduled = new Map<number, ScheduledEvent>()
 const timeSignal = new Howl({
-  src: [`${import.meta.env.BASE_URL}audio/timeSignal.mp3`],
+  src: [`${timerAudioBase()}timeSignal.mp3`],
 })
 const recoverySignal = new Howl({
-  src: [`${import.meta.env.BASE_URL}audio/sh_recovery.wav`],
+  src: [`${timerAudioBase()}sh_recovery.wav`],
 })
 let currentPhase: ShizetsuPhase | null = null
 let finished = false
+let floorDeadlines: number[] = []
+let endDeadline = 0
+let endLeadMs = 7000
+
+export function getShizetsuTimerSnapshot(now = performance.now()) {
+  const { currentPhase, finished } = getShizetsuTimerState()
+  const floor = floorDeadlines.find(deadline => deadline > now)
+  const kind = floor === undefined ? 'end' : 'floor'
+  return { currentPhase, finished, kind,
+    remainingMs: currentPhase ? Math.max(0, (floor ?? endDeadline) - now) : 0,
+    warningMs: kind === 'floor' ? 5000 : endLeadMs }
+}
+export const isShizetsuAudioPlaying = () =>
+  [...voiceSounds.values(), timeSignal, recoverySignal].some(h => h.playing())
 
 export function getShizetsuTimerState() {
   return { currentPhase, finished }
@@ -57,6 +73,9 @@ function queueEvent(event: ScheduledEvent) {
 export function adjustShizetsuTimer(direction: 1 | -1) {
   if (!currentPhase) return
 
+  const now = performance.now()
+  floorDeadlines = floorDeadlines.filter(deadline => deadline > now).map(deadline => deadline + direction * 500)
+  endDeadline += direction * 500
   const pending = [...scheduled]
   scheduled.clear()
   for (const [timeout, event] of pending) {
@@ -73,6 +92,8 @@ export function stopShizetsuTimer() {
   recoverySignal.stop()
   currentPhase = null
   finished = false
+  floorDeadlines = []
+  endDeadline = 0
 }
 
 export function startShizetsuTimer(
@@ -85,7 +106,7 @@ export function startShizetsuTimer(
   currentPhase = phase
 
   if (options.recoverFromFirstFloor && options.seVolume > 0) {
-    recoverySignal.volume(options.seVolume)
+    recoverySignal.volume(options.seVolume * (options.recoveryVolumeScale ?? 1))
     recoverySignal.play()
   }
 
@@ -119,11 +140,14 @@ export function startShizetsuTimer(
 
   for (let floor = firstScheduledFloor; floor < duration; floor += floorInterval) {
     const remaining = floor - offset
+    floorDeadlines.push(startedAt + remaining)
     schedule(Math.max(0, remaining - 5000), () => playVoice(voices.floor), 750)
     scheduleSignal(remaining)
   }
 
   const end = duration - offset
+  endDeadline = startedAt + end
+  endLeadMs = options.leadSeconds * 1000
   schedule(end - options.leadSeconds * 1000, () => playVoice(voices.end), 750)
   scheduleSignal(end)
   schedule(end, () => {
