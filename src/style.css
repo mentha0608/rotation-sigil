@@ -1711,3 +1711,12 @@ body.overlay .strategy-grid .strategy-note-only h4 {
 body.overlay .aulmod-main-button { min-height: 38px; }
 body.overlay .aulmod-readout { background: rgba(15, 23, 42, var(--overlay-row-bg)); }
 body.overlay .aulmod-readout strong { font-size: calc(18px * var(--combat-font-scale)); }
+
+/* v0.9.1 — common audio controls */
+.settings-volume-row { display:flex; gap:8px; align-items:center; }
+.settings-volume-row input { flex:1; min-width:0; }
+.settings-preview { flex:none; padding:6px 10px; border:1px solid #43566b; border-radius:8px; background:#25374d; color:#e5edf7; font:inherit; font-size:12px; cursor:pointer; }
+.settings-preview:disabled { opacity:.45; cursor:default; }
+.settings-choice-buttons-5 { grid-template-columns:repeat(auto-fit,minmax(58px,1fr)); }
+
+.settings-panel { overflow-y:auto; }

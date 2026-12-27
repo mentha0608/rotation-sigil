@@ -1,15 +1,21 @@
+import { getClickVolume, setClickVolume, installButtonClicks, playButtonClick, playAudioPreview, stopAudioPreview, type PreviewKind } from './uiAudio'
+import { createMetronome } from './sharedMetronome'
 import './style.css'
 import {
   startAulmodTimer,
   stopAulmodTimer,
   adjustAulmodTimer,
-  configureAulmodTimerVolume,
+  configureAulmodTimerAudio,
+  isAulmodAudioPlaying,
   getAulmodTimerSnapshot,
 } from './aulmodTimer'
 import tauriConfig from '../src-tauri/tauri.conf.json'
 import {
   adjustShizetsuTimer,
   getShizetsuTimerState,
+  getShizetsuTimerSnapshot,
+  isShizetsuAudioPlaying,
+  configureShizetsuTimerVolume,
   startShizetsuTimer,
   stopShizetsuTimer,
   type ShizetsuPhase,
@@ -21,6 +27,7 @@ import {
   adjustRuberangisTimer,
   configureRuberangisTimer,
   getRuberangisTimerSnapshot,
+  isRuberangisAudioPlaying,
   startRuberangisTimer,
   stopRuberangisTimer,
   type RuberangisLevel,
@@ -101,6 +108,9 @@ if (!app) {
   throw new Error('#app が見つかりません')
 }
 
+installButtonClicks(app)
+const commonMetronome = createMetronome()
+
 const isTauri = '__TAURI_INTERNALS__' in window
 
 if (isTauri) {
@@ -131,6 +141,8 @@ let ruberangisPlayNextVoice = true
 let ruberangisMetronomeInterval: 0 | 5 | 10 = 0
 let ruberangisVoiceVolume = 70
 let ruberangisSeVolume = 85
+let metroVolume = 45
+let aulmodStartDelay = 500
 let isDecorated = true
 
 // ===== 4. 保存設定 localStorage =====
@@ -147,6 +159,8 @@ const STORAGE_KEYS = {
   ruberangisMetronomeInterval: 'rotation-sigil:ruberangisMetronomeInterval',
   ruberangisVoiceVolume: 'rotation-sigil:ruberangisVoiceVolume',
   ruberangisSeVolume: 'rotation-sigil:ruberangisSeVolume',
+  metroVolume: 'rotation-sigil:metroVolume',
+  aulmodStartDelay: 'rotation-sigil:aulmodStartDelay',
   decorated: 'rotation-sigil:decorated'
 }
 
@@ -202,19 +216,39 @@ const getSavedRuberangisMetronomeInterval = (): 0 | 5 | 10 => {
 
 const getSavedRuberangisVolume = (key: string, fallback: number) => {
   const value = Number(localStorage.getItem(key) ?? String(fallback))
-  return Math.min(100, Math.max(0, value))
+  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : fallback
 }
 
 const applyRuberangisTimerSettings = () => {
-  configureAulmodTimerVolume(ruberangisSeVolume / 100)
+  configureAulmodTimerAudio(ruberangisVoiceVolume / 100, ruberangisSeVolume / 100)
+  configureShizetsuTimerVolume(ruberangisVoiceVolume / 100, ruberangisSeVolume / 100)
   configureRuberangisTimer({
     leadSeconds: ruberangisLeadSeconds,
     playNextVoice: ruberangisPlayNextVoice,
-    metronomeInterval: ruberangisMetronomeInterval,
+    metronomeInterval: 0, // 共通メトロノームに一本化
     voiceVolume: ruberangisVoiceVolume / 100,
     seVolume: ruberangisSeVolume / 100,
   })
 }
+
+const isTimerActive = () => getRuberangisTimerSnapshot().running ||
+  getAulmodTimerSnapshot().running || Boolean(getShizetsuTimerSnapshot().currentPhase)
+const resetAudioForStart = () => { stopAudioPreview(); commonMetronome.reset() }
+const pulseCommonMetronome = () => {
+  const r = getRuberangisTimerSnapshot()
+  const a = getAulmodTimerSnapshot()
+  const sh = getShizetsuTimerSnapshot()
+  const frame = r.running ? { key: 'rube:' + r.phaseIndex, ms: r.remainingMs } :
+    a.running ? a.waitingForBlast ? null : a.inCircle ?
+      { key: 'aul:avoid', ms: a.avoidRemainingMs } : { key: 'aul:circle', ms: a.circleRemainingMs } :
+    sh.currentPhase ? { key: 'shizetsu:' + sh.kind, ms: sh.remainingMs } : null
+  commonMetronome.pulse(frame, ruberangisMetronomeInterval, metroVolume,
+    isRuberangisAudioPlaying() || isAulmodAudioPlaying() || isShizetsuAudioPlaying(), document.hidden)
+}
+const settingsVolumeHtml = (label: string, key: string, value: number, test: string, disabled = false) =>
+  `<div class="settings-field"><label for="volume-${key}"><span data-volume-label="${key}">${label}：${value}%</span></label>
+    <div class="settings-volume-row"><input id="volume-${key}" type="range" min="0" max="100" step="5" value="${value}" data-audio-volume="${key}" ${disabled ? 'disabled' : ''}>
+    <button class="settings-preview" type="button" data-audio-preview="${test}" ${disabled || (test !== 'click' && isTimerActive()) ? 'disabled' : ''}>試聴</button></div></div>`
 
 const applyCombatFontScale = () => {
   document.documentElement.style.setProperty(
@@ -404,6 +438,7 @@ const startRuberangisCalamity = (
     return
   }
 
+  resetAudioForStart()
   startRuberangisTimer(mode, level, recoverFromFirstFloor)
 
   if (mode === 'circle') {
@@ -420,6 +455,7 @@ const isShidoTimerSelected = () =>
   manifest?.monsters[selectedManifestMonsterIndex]?.id === 'shido_timer'
 
 const startShidoBoundary = (phase: ShizetsuPhase, recoverFromFirstFloor = false) => {
+  resetAudioForStart()
   startShizetsuTimer(phase, {
     partySize: shizetsuPartySize,
     firstFloorSeconds: shizetsuFirstFloorSeconds,
@@ -427,6 +463,7 @@ const startShidoBoundary = (phase: ShizetsuPhase, recoverFromFirstFloor = false)
     leadSeconds: ruberangisLeadSeconds,
     voiceVolume: ruberangisVoiceVolume / 100,
     seVolume: ruberangisSeVolume / 100,
+    recoveryVolumeScale: 0,
   }, renderApp)
   moveToPhase(phase)
 }
@@ -578,7 +615,11 @@ const updateAulmodTimerDisplay = () => {
 }
 
 const beginAulmodTimer = (recover: boolean) => {
-  startAulmodTimer(recover, updateAulmodTimerDisplay)
+  resetAudioForStart()
+  startAulmodTimer(recover, updateAulmodTimerDisplay, {
+    level: getCurrentMonster()?.id === 'aulmod_lv2' ? 2 : 3, startDelayMs: aulmodStartDelay,
+    voiceVolume: ruberangisVoiceVolume / 100, seVolume: ruberangisSeVolume / 100, preserveSignalTail: true,
+  })
   // 通常開始で95%帯から円舞帯へ。50%帯・押し忘れ時は現在のタブを維持。
   const monster = getCurrentMonster()
   if (!recover && monster?.id === 'aulmod_lv3' && getCurrentPhase()?.id === 'hp95') {
@@ -694,7 +735,7 @@ const renderApp = () => {
     : `<div class="rotation-list-grid${getPhaseLayoutClass(phase)}">${rotationCardsHtml}</div>`
 
   const aulmodRunning = getAulmodTimerSnapshot().running
-  const aulmodTimerHtml = isAulmodLv3 ? `
+  const aulmodTimerHtml = (isAulmodLv3 || monster.id === 'aulmod_lv2') ? `
     <section class="ruberangis-timer-panel aulmod-timer-panel">
       <div class="aulmod-timer-readouts">
         <div class="aulmod-readout aulmod-circle-readout">
@@ -842,120 +883,48 @@ const settingsPanelHtml = isSettingsOpen
       </label>
 
       <section class="settings-group">
-        <h4>ルベランギスタイマー・死絶タイマー</h4>
-
+        <h4>共通音声設定</h4>
+        ${settingsVolumeHtml('音声案内の音量', 'voice', ruberangisVoiceVolume, 'voice')}
+        ${settingsVolumeHtml('時報の音量', 'signal', ruberangisSeVolume, 'signal')}
+        <div class="settings-choice-row">
+          <span>メトロノーム</span>
+          <div class="settings-choice-buttons settings-choice-buttons-3">
+            ${([0, 10, 5] as const).map(value => `<label class="settings-choice"><input type="radio" name="ruberangis-metronome" value="${value}" ${ruberangisMetronomeInterval === value ? 'checked' : ''} data-ruberangis-metronome><span>${value ? value + '秒毎' : 'OFF'}</span></label>`).join('')}
+          </div>
+        </div>
+        ${settingsVolumeHtml('メトロノームの音量', 'metro', metroVolume, 'metro', !ruberangisMetronomeInterval)}
+        ${settingsVolumeHtml('ボタン操作音の音量', 'click', getClickVolume(), 'click')}
+        ${isTimerActive() ? '<small>計測中は音声・時報・メトロノームの試聴はできません。</small>' : ''}
+      </section>
+      <section class="settings-group">
+        <h4>ルベランギス設定</h4>
         <div class="settings-choice-row">
           <span>事前読み上げ（ルベランギス／死絶の境界終了）</span>
           <div class="settings-choice-buttons">
-            <label class="settings-choice">
-              <input
-                type="radio"
-                name="ruberangis-lead"
-                value="7"
-                ${ruberangisLeadSeconds === 7 ? 'checked' : ''}
-                data-ruberangis-lead
-              >
-              <span>7秒</span>
-            </label>
-            <label class="settings-choice">
-              <input
-                type="radio"
-                name="ruberangis-lead"
-                value="10"
-                ${ruberangisLeadSeconds === 10 ? 'checked' : ''}
-                data-ruberangis-lead
-              >
-              <span>10秒</span>
-            </label>
+            ${([7, 10] as const).map(value => `<label class="settings-choice"><input type="radio" name="ruberangis-lead" value="${value}" ${ruberangisLeadSeconds === value ? 'checked' : ''} data-ruberangis-lead><span>${value}秒前</span></label>`).join('')}
           </div>
         </div>
-
+        <label class="settings-check"><input type="checkbox" ${ruberangisPlayNextVoice ? 'checked' : ''} data-ruberangis-next-voice><span>次床案内を再生する</span></label>
+      </section>
+      <section class="settings-group">
+        <h4>アウルモッド設定</h4>
         <div class="settings-choice-row">
-          <span>死絶の初回床まで（シドーのみ）</span>
-          <div class="settings-choice-buttons settings-choice-buttons-3">
-            ${([6, 5, 4] as const).map((seconds) => `
-              <label class="settings-choice">
-                <input type="radio" name="shizetsu-first-floor" value="${seconds}"
-                  ${shizetsuFirstFloorSeconds === seconds ? 'checked' : ''}
-                  data-shizetsu-first-floor>
-                <span>${seconds}秒</span>
-              </label>
-            `).join('')}
+          <span>開始猶予時間</span>
+          <div class="settings-choice-buttons settings-choice-buttons-5">
+            ${[0,500,1000,1500,2000].map(value => `<label class="settings-choice"><input type="radio" name="aulmod-delay" value="${value}" ${aulmodStartDelay === value ? 'checked' : ''} data-aulmod-delay><span>${value ? '＋' + (value/1000).toFixed(1) + '秒' : '同時'}</span></label>`).join('')}
           </div>
-          <small>
-            ※6秒は吹き出しが出た瞬間、4秒は吹き出しが消える頃が目安です。<br>
-            ※魔法使い・竜術士で、シドーのHP表示の色変化を合図に押す場合は、6秒が目安です。
-          </small>
+          <small>吹き出しと同時なら同時、消える間際なら＋2.0秒。</small>
         </div>
-
-        <label class="settings-check">
-          <input
-            type="checkbox"
-            ${ruberangisPlayNextVoice ? 'checked' : ''}
-            data-ruberangis-next-voice
-          >
-          <span>次案内を再生する（ルベランギスのみ）</span>
-        </label>
-
+      </section>
+      <section class="settings-group">
+        <h4>シドー死絶設定</h4>
         <div class="settings-choice-row">
-          <span>メトロノーム（ルベランギスのみ）</span>
+          <span>初回床まで（開始猶予）</span>
           <div class="settings-choice-buttons settings-choice-buttons-3">
-            <label class="settings-choice">
-              <input
-                type="radio"
-                name="ruberangis-metronome"
-                value="0"
-                ${ruberangisMetronomeInterval === 0 ? 'checked' : ''}
-                data-ruberangis-metronome
-              >
-              <span>OFF</span>
-            </label>
-            <label class="settings-choice">
-              <input
-                type="radio"
-                name="ruberangis-metronome"
-                value="10"
-                ${ruberangisMetronomeInterval === 10 ? 'checked' : ''}
-                data-ruberangis-metronome
-              >
-              <span>10秒毎</span>
-            </label>
-            <label class="settings-choice">
-              <input
-                type="radio"
-                name="ruberangis-metronome"
-                value="5"
-                ${ruberangisMetronomeInterval === 5 ? 'checked' : ''}
-                data-ruberangis-metronome
-              >
-              <span>5秒毎</span>
-            </label>
+            ${([6, 5, 4] as const).map((seconds) => `<label class="settings-choice"><input type="radio" name="shizetsu-first-floor" value="${seconds}" ${shizetsuFirstFloorSeconds === seconds ? 'checked' : ''} data-shizetsu-first-floor><span>${seconds}秒</span></label>`).join('')}
           </div>
+          <small>6秒は吹き出しの瞬間、5秒は約1秒後、4秒は消える頃が目安。</small>
         </div>
-
-        <label class="settings-field">
-          <span>VOICE音量（タイマー共通）：${ruberangisVoiceVolume}%</span>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            step="5"
-            value="${ruberangisVoiceVolume}"
-            data-ruberangis-voice-volume
-          >
-        </label>
-
-        <label class="settings-field">
-          <span>SE音量（タイマー共通）：${ruberangisSeVolume}%</span>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            step="5"
-            value="${ruberangisSeVolume}"
-            data-ruberangis-se-volume
-          >
-        </label>
       </section>
 
       <label class="settings-check">
@@ -975,7 +944,8 @@ const settingsPanelHtml = isSettingsOpen
   企画・開発：mentha0608<br>
   CN：マイナ・キノ・ざらめ<br>
   開発協力：ChatGPT（相棒）<br>
-  音声案内：VOICEVOX:四国めたん
+  音声案内：VOICEVOX:四国めたん<br>
+  操作音：Kenney（CC0）
 </p>
       </div>
     </section>
@@ -1120,16 +1090,19 @@ const startTimerShortcut = (isUpper: boolean) => {
   if (!monster) return false
 
   if (isShidoTimerSelected()) {
+    playButtonClick()
     startShidoBoundary(isUpper ? 'HP50' : 'HP25')
     return true
   }
 
-  if (monster.id === 'aulmod_lv3') {
+  if (monster.id === 'aulmod_lv3' || monster.id === 'aulmod_lv2') {
+    playButtonClick()
     beginAulmodTimer(!isUpper)
     return true
   }
 
   if (getRuberangisLevel(monster)) {
+    playButtonClick()
     startRuberangisCalamity(isUpper ? 'circle' : 'grand')
     return true
   }
@@ -1170,6 +1143,7 @@ window.addEventListener('keydown', async (event) => {
   if (event.ctrlKey && event.key === ',') {
     event.preventDefault()
     isSettingsOpen = !isSettingsOpen
+    if (!isSettingsOpen) stopAudioPreview()
     renderApp()
     return
   }
@@ -1265,10 +1239,6 @@ const bindEvents = () => {
     document.querySelector<HTMLInputElement>('[data-ruberangis-next-voice]')
   const ruberangisMetronomeRadios =
     document.querySelectorAll<HTMLInputElement>('[data-ruberangis-metronome]')
-  const ruberangisVoiceVolumeSlider =
-    document.querySelector<HTMLInputElement>('[data-ruberangis-voice-volume]')
-  const ruberangisSeVolumeSlider =
-    document.querySelector<HTMLInputElement>('[data-ruberangis-se-volume]')
   // 将来用：音声読み上げ
   // const voiceToggle =
   //   document.querySelector<HTMLInputElement>('[data-voice-toggle]')
@@ -1357,33 +1327,46 @@ const bindEvents = () => {
         String(ruberangisMetronomeInterval),
       )
       applyRuberangisTimerSettings()
+      commonMetronome.reset()
+      renderApp()
     })
   })
 
-  ruberangisVoiceVolumeSlider?.addEventListener('input', () => {
-    ruberangisVoiceVolume = Math.min(
-      100,
-      Math.max(0, Number(ruberangisVoiceVolumeSlider.value)),
-    )
-    localStorage.setItem(
-      STORAGE_KEYS.ruberangisVoiceVolume,
-      String(ruberangisVoiceVolume),
-    )
-    applyRuberangisTimerSettings()
-    renderApp()
+  document.querySelectorAll<HTMLInputElement>('[data-aulmod-delay]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return
+      aulmodStartDelay = Number(radio.value)
+      localStorage.setItem(STORAGE_KEYS.aulmodStartDelay, String(aulmodStartDelay))
+    })
   })
-
-  ruberangisSeVolumeSlider?.addEventListener('input', () => {
-    ruberangisSeVolume = Math.min(
-      100,
-      Math.max(0, Number(ruberangisSeVolumeSlider.value)),
-    )
-    localStorage.setItem(
-      STORAGE_KEYS.ruberangisSeVolume,
-      String(ruberangisSeVolume),
-    )
-    applyRuberangisTimerSettings()
-    renderApp()
+  document.querySelectorAll<HTMLInputElement>('[data-audio-volume]').forEach(slider => {
+    slider.addEventListener('input', () => {
+      const value = Number(slider.value)
+      const key = slider.dataset.audioVolume
+      let label = ''
+      if (key === 'voice') {
+        ruberangisVoiceVolume = value; label = '音声案内の音量'
+        localStorage.setItem(STORAGE_KEYS.ruberangisVoiceVolume, String(value))
+      } else if (key === 'signal') {
+        ruberangisSeVolume = value; label = '時報の音量'
+        localStorage.setItem(STORAGE_KEYS.ruberangisSeVolume, String(value))
+      } else if (key === 'metro') {
+        metroVolume = value; label = 'メトロノームの音量'
+        localStorage.setItem(STORAGE_KEYS.metroVolume, String(value))
+      } else if (key === 'click') {
+        setClickVolume(value); label = 'ボタン操作音の音量'
+      }
+      if (key === 'voice' || key === 'signal') applyRuberangisTimerSettings()
+      const node = document.querySelector<HTMLElement>(`[data-volume-label="${key}"]`)
+      if (node) node.textContent = label + '：' + value + '%'
+    })
+  })
+  document.querySelectorAll<HTMLButtonElement>('[data-audio-preview]').forEach(button => {
+    button.addEventListener('click', () => {
+      const key = button.dataset.audioPreview
+      if (key === 'click' || isTimerActive()) return
+      playAudioPreview(key as PreviewKind, key === 'voice' ? ruberangisVoiceVolume : key === 'signal' ? ruberangisSeVolume : metroVolume)
+    })
   })
 
   document.querySelectorAll<HTMLButtonElement>('[data-shizetsu-phase]').forEach((button) => {
@@ -1419,6 +1402,7 @@ const bindEvents = () => {
 
   document.querySelector<HTMLButtonElement>('[data-shizetsu-stop]')?.addEventListener('click', () => {
     stopShizetsuTimer()
+    commonMetronome.reset()
     renderApp()
   })
 
@@ -1428,6 +1412,7 @@ const bindEvents = () => {
   document.querySelector<HTMLButtonElement>('[data-aulmod-plus]')?.addEventListener('click', () => adjustAulmodTimer(1))
   document.querySelector<HTMLButtonElement>('[data-aulmod-stop]')?.addEventListener('click', () => {
     stopAulmodTimer()
+    commonMetronome.reset()
     renderApp()
   })
 
@@ -1457,6 +1442,7 @@ const bindEvents = () => {
 
   ruberangisStopButton?.addEventListener('click', () => {
     stopRuberangisTimer()
+    commonMetronome.reset()
     renderApp()
   })
 
@@ -1467,6 +1453,7 @@ const bindEvents = () => {
 
   settingsCloseButton?.addEventListener('click', () => {
     isSettingsOpen = false
+    stopAudioPreview()
     renderApp()
   })
   phaseButtons.forEach((button) => {
@@ -1520,6 +1507,7 @@ const bindEvents = () => {
     stopRuberangisTimer()
     stopShizetsuTimer()
     stopAulmodTimer()
+    resetAudioForStart()
 
     selectedManifestMonsterIndex = nextIndex
     selectedMonsterIndex = 0
@@ -1620,6 +1608,9 @@ ruberangisSeVolume = getSavedRuberangisVolume(
   STORAGE_KEYS.ruberangisSeVolume,
   85,
 )
+metroVolume = getSavedRuberangisVolume(STORAGE_KEYS.metroVolume, 45)
+const savedDelay = Number(localStorage.getItem(STORAGE_KEYS.aulmodStartDelay) ?? '500')
+aulmodStartDelay = [0,500,1000,1500,2000].includes(savedDelay) ? savedDelay : 500
 isDecorated = getSavedDecorated()
 
 applyOverlayOpacity()
@@ -1627,3 +1618,4 @@ applyCombatFontScale()
 applyRuberangisTimerSettings()
 applyDecorations()
 loadRotationData()
+window.setInterval(pulseCommonMetronome, 100)

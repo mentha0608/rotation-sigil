@@ -1,5 +1,6 @@
 import tauriConfig from '../src-tauri/tauri.conf.json'
-import { Howl } from 'howler'
+import { getClickVolume, setClickVolume, installButtonClicks, playAudioPreview, stopAudioPreview, type PreviewKind } from './uiAudio'
+import { createMetronome } from './sharedMetronome'
 import { startRuberangisTimer, stopRuberangisTimer, adjustRuberangisTimer, configureRuberangisTimer, getRuberangisTimerSnapshot, isRuberangisAudioPlaying } from './ruberangisTimer'
 import { startAulmodTimer, stopAulmodTimer, adjustAulmodTimer, getAulmodTimerSnapshot, isAulmodAudioPlaying } from './aulmodTimer'
 import { startShizetsuTimer, stopShizetsuTimer, adjustShizetsuTimer, getShizetsuTimerSnapshot, isShizetsuAudioPlaying } from './shizetsuTimer'
@@ -46,17 +47,9 @@ let frame = 0
 let wake: WakeLockSentinel|null = null
 let wakePending = false
 let wakeUnavailable = false
-let metroKey = ''
-let metroLast = Infinity
-let metroPrevious = 0
 const app = document.querySelector<HTMLElement>('#timer-app')!
-const sound = (name: string) => new Howl({src:[timerAudioBase()+name], preload:true})
-const beep = sound('metronomeBeep.mp3')
-const chime = sound('metronomeChime.mp3')
-const testVoice = sound('setvoice.wav')
-const testSignal = sound('timeSignal.mp3')
-// 押したことを知らせる短い確認音。通常の時報より控えめにする。
-const startSignal = sound('sh_recovery.wav')
+installButtonClicks(app)
+const metronome = createMetronome()
 const s = () => selected ? settings[selected] : defaults
 const boss = () => selected ? bossOf(selected) : null
 const pickLevel = () => selected?.endsWith('2') ? 2 : 3
@@ -69,8 +62,8 @@ function setPreset(p: Preset) {
   screen='timer'; finished=false; render()
 }
 function selectionUrl() { const url=new URL(location.href); url.searchParams.delete('boss'); history.replaceState(null,'',url) }
-function stopTest() { testVoice.stop();testSignal.stop();startSignal.stop();beep.stop();chime.stop() }
-function resetMetro() { metroKey='';metroLast=Infinity;metroPrevious=0;beep.stop();chime.stop() }
+function stopTest() { stopAudioPreview() }
+function resetMetro() { metronome.reset() }
 function releaseWake() { if (wake) void wake.release().catch(()=>{}); wake=null }
 async function requestWake() {
   if (!active || document.hidden || wake || wakePending) return
@@ -114,15 +107,11 @@ function start(mode: string, recover: boolean) {
     startRuberangisTimer(mode as CalamityMode,pickLevel(),recover)
   } else if(b==='aulmod') {
     startAulmodTimer(recover,()=>{}, {level:pickLevel(),startDelayMs:cfg.aulDelay,voiceVolume:cfg.voice/100,seVolume:cfg.signal/100,preserveSignalTail:true})
-    // Lv3押し忘れは既に雷の時報が鳴るため確認音を重ねない。
-    if(!recover || pickLevel()===2) playStartSignal(cfg)
   } else {
-    startShizetsuTimer(mode as ShizetsuPhase,{partySize:p==='shizetsu4'?4:8,firstFloorSeconds:cfg.firstFloor,recoverFromFirstFloor:recover,leadSeconds:7,voiceVolume:cfg.voice/100,seVolume:cfg.signal/100,recoveryVolumeScale:0.5},()=>{
+    startShizetsuTimer(mode as ShizetsuPhase,{partySize:p==='shizetsu4'?4:8,firstFloorSeconds:cfg.firstFloor,recoverFromFirstFloor:recover,leadSeconds:7,voiceVolume:cfg.voice/100,seVolume:cfg.signal/100,recoveryVolumeScale:0},()=>{
       if(!active || selected!==p) return
       active=false; finished=true; resetMetro(); releaseWake(); render()
     })
-    // 6秒設定は音声予報が1秒後になる。4/5秒設定はすぐ予報が鳴る。
-    if(!recover && (cfg.firstFloor===6 || cfg.voice===0)) playStartSignal(cfg)
   }
   render();void requestWake(); frame=requestAnimationFrame(tick)
 }
@@ -153,29 +142,10 @@ function readout(): Readout {
   const sh=getShizetsuTimerSnapshot()
   return {ms:sh.remainingMs,label:sh.kind==='end'?'境界終了まで':'次の床まで',color:sh.remainingMs<=sh.warningMs?'yellow':'green',key:sh.kind}
 }
-function playStartSignal(cfg: Settings) {
-  if(cfg.signal<=0) return
-  startSignal.volume(cfg.signal/100*0.5)
-  startSignal.play()
-}
-function audioBusy() {
-  return startSignal.playing() || (boss()==='rube'?isRuberangisAudioPlaying():boss()==='aulmod'?isAulmodAudioPlaying():isShizetsuAudioPlaying())
-}
 function pulse(r:Readout) {
   const cfg=s()
-  if(!cfg.metro || !cfg.metroVolume || r.word || r.ms<=3000 || document.hidden) { beep.stop();chime.stop();return }
-  if(r.key!==metroKey || r.ms>metroPrevious+2000){ metroKey=r.key;metroLast=Infinity }
-  metroPrevious=r.ms
-  const whole=Math.ceil(r.ms/1000)
-  // 音声/時報中もリズムを欠落させず、音量だけ80%減衰させる。
-  const volume=cfg.metroVolume/100*(audioBusy()?0.2:1)
-  if(beep.playing()) beep.volume(volume)
-  if(chime.playing()) chime.volume(volume)
-  if(whole>=metroLast) return
-  const first=metroLast===Infinity;metroLast=whole
-  if(first || whole<=3) return
-  const h=whole%cfg.metro===0?chime:beep
-  h.volume(volume);h.play()
+  const busy=boss()==='rube'?isRuberangisAudioPlaying():boss()==='aulmod'?isAulmodAudioPlaying():isShizetsuAudioPlaying()
+  metronome.pulse(r,cfg.metro,cfg.metroVolume,busy,document.hidden)
 }
 function refreshReadout(r:Readout) {
   const el=app.querySelector<HTMLElement>('[data-readout]')
@@ -214,8 +184,9 @@ function timerScreen() {
     group('HP50','HP50 死絶開始','gold','HP50 押し忘れ','初回の床が表示されている間')+group('HP25','HP25 死絶開始','crimson','HP25 押し忘れ','初回の床が表示されている間')
   return `<section class="timer-screen ${b}">${nav()}${switchRow()}<div class="readout" data-readout data-color="gray"><div data-number></div><div data-label></div></div><div class="groups">${groups}</div><div class="adjust"><button data-adjust="-1" ${active?'':'disabled'}>−0.5秒</button><button data-adjust="1" ${active?'':'disabled'}>＋0.5秒</button></div><button class="stop" data-action="stop" ${active?'':'disabled'}>停止</button><p class="wake" data-wake hidden></p></section>`
 }
-function slider(label:string,key:'voice'|'signal'|'metroVolume',test:string) {
-  return `<div class="setting"><div class="setting-row"><label for="${key}">${label}</label><output data-output="${key}">${s()[key]}%</output></div><div class="slider-row"><input id="${key}" type="range" min="0" max="100" step="5" data-setting="${key}" value="${s()[key]}" ${key==='metroVolume'&&!s().metro?'disabled':''}><button class="test" data-test="${test}" ${key==='metroVolume'&&!s().metro?'disabled':''}>試聴</button></div></div>`
+function slider(label:string,key:'voice'|'signal'|'metroVolume'|'clickVolume',test:string) {
+  const volume=key==='clickVolume'?getClickVolume():s()[key]
+  return `<div class="setting"><div class="setting-row"><label for="${key}">${label}</label><output data-output="${key}">${volume}%</output></div><div class="slider-row"><input id="${key}" type="range" min="0" max="100" step="5" data-setting="${key}" value="${volume}" ${key==='metroVolume'&&!s().metro?'disabled':''}><button class="test" data-test="${test}" ${key==='metroVolume'&&!s().metro?'disabled':''}>試聴</button></div></div>`
 }
 function segmented(key:keyof Settings,label:string,choices:{value:string,text:string}[]) {
   return `<fieldset class="setting"><legend>${label}</legend><div class="segments">${choices.map(o=>`<button data-setting-choice="${key}" data-value="${o.value}" aria-pressed="${String(s()[key])===o.value}">${o.text}</button>`).join('')}</div></fieldset>`
@@ -227,7 +198,7 @@ function settingsScreen(){
     segmented('next','次床案内',[{value:'true',text:'ON'},{value:'false',text:'OFF'}]):
     b==='aulmod'?segmented('aulDelay','開始猶予時間',[{value:'0',text:'±0秒・同時'},{value:'500',text:'＋0.5秒'},{value:'1000',text:'＋1.0秒'},{value:'1500',text:'＋1.5秒'},{value:'2000',text:'＋2.0秒・消える間際'}]):
     segmented('firstFloor','開始猶予時間',[{value:'6',text:'6秒・同時'},{value:'5',text:'5秒・約1秒猶予'},{value:'4',text:'4秒・消える間際'}])
-  return `<section class="settings-screen">${nav(true)}<h1>設定</h1><div class="setting-panel"><h2>共通音声設定</h2>${slider('音声案内の音量','voice','voice')}${slider('時報の音量','signal','signal')}${segmented('metro','メトロノーム',[{value:'0',text:'OFF'},{value:'10',text:'10秒毎'},{value:'5',text:'5秒毎'}])}${slider('メトロノームの音量','metroVolume','metro')}</div><div class="setting-panel"><h2>${titles[b]}設定</h2>${specific}</div><p class="saved">設定は自動保存</p><p class="saved" data-app-credits>Rotation Sigil v${tauriConfig.version}<br>企画・開発：mentha0608<br>CN：マイナ・キノ・ざらめ<br>開発協力：ChatGPT（相棒）<br>音声案内：VOICEVOX:四国めたん</p></section>`
+  return `<section class="settings-screen">${nav(true)}<h1>設定</h1><div class="setting-panel"><h2>共通音声設定</h2>${slider('音声案内の音量','voice','voice')}${slider('時報の音量','signal','signal')}${segmented('metro','メトロノーム',[{value:'0',text:'OFF'},{value:'10',text:'10秒毎'},{value:'5',text:'5秒毎'}])}${slider('メトロノームの音量','metroVolume','metro')}${slider('ボタン操作音の音量','clickVolume','click')}</div><div class="setting-panel"><h2>${titles[b]}設定</h2>${specific}</div><p class="saved">設定は自動保存</p><p class="saved" data-app-credits>Rotation Sigil v${tauriConfig.version}<br>企画・開発：mentha0608<br>CN：マイナ・キノ・ざらめ<br>開発協力：ChatGPT（相棒）<br>音声案内：VOICEVOX:四国めたん<br>操作音：Kenney（CC0）</p></section>`
 }
 function render(){
   app.innerHTML=screen==='choose'?chooser():screen==='settings'?settingsScreen():timerScreen()
@@ -249,8 +220,8 @@ app.addEventListener('click',e=>{
   if(d.test){
     // 計測中の試聴は、実際の案内と混同しないよう不可。
     if(active) return
-    stopTest();const h=d.test==='voice'?testVoice:d.test==='signal'?testSignal:chime
-    h.volume((d.test==='voice'?s().voice:d.test==='signal'?s().signal:s().metroVolume)/100);h.play();return
+    if(d.test==='click') return // 試聴ボタン自体の操作音を利用
+    playAudioPreview(d.test as PreviewKind,d.test==='voice'?s().voice:d.test==='signal'?s().signal:s().metroVolume);return
   }
   if(d.action==='back'){back();return}
   if(d.action==='settings'){
@@ -266,8 +237,9 @@ app.addEventListener('click',e=>{
 app.addEventListener('input',e=>{
   const el=e.target as HTMLInputElement
   if(!el.dataset.setting||!selected)return
-  const key=el.dataset.setting as 'voice'|'signal'|'metroVolume'
-  settings[selected][key]=Number(el.value);persist()
+  const key=el.dataset.setting as 'voice'|'signal'|'metroVolume'|'clickVolume'
+  if(key==='clickVolume') setClickVolume(Number(el.value))
+  else { settings[selected][key]=Number(el.value);persist() }
   const output=app.querySelector<HTMLOutputElement>(`[data-output="${key}"]`)
   if(output) output.value=el.value+'%'
 })

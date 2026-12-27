@@ -99,10 +99,13 @@ export function getAulmodTimerSnapshot(now = performance.now()) {
   }
 }
 
+export function configureAulmodTimerAudio(voice: number, signal: number) {
+  seVolume = Math.min(1, Math.max(0, signal))
+  voiceVolume = Math.min(1, Math.max(0, voice))
+  for (const [key, howl] of Object.entries(audio)) howl.volume(key === 'signal' ? seVolume : voiceVolume)
+}
 export function configureAulmodTimerVolume(volume: number) {
-  seVolume = Math.min(1, Math.max(0, volume))
-  voiceVolume = seVolume
-  for (const howl of Object.values(audio)) howl.volume(seVolume)
+  configureAulmodTimerAudio(volume, volume)
 }
 
 function tick() {

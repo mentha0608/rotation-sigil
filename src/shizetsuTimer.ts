@@ -46,6 +46,12 @@ let finished = false
 let floorDeadlines: number[] = []
 let endDeadline = 0
 let endLeadMs = 7000
+let activeOptions: TimerOptions | null = null
+export function configureShizetsuTimerVolume(voice: number, signal: number) {
+  if (activeOptions) { activeOptions.voiceVolume = voice; activeOptions.seVolume = signal }
+  voiceSounds.forEach(h => h.volume(voice))
+  timeSignal.volume(signal)
+}
 
 export function getShizetsuTimerSnapshot(now = performance.now()) {
   const { currentPhase, finished } = getShizetsuTimerState()
@@ -91,6 +97,7 @@ export function stopShizetsuTimer() {
   timeSignal.stop()
   recoverySignal.stop()
   currentPhase = null
+  activeOptions = null
   finished = false
   floorDeadlines = []
   endDeadline = 0
@@ -104,8 +111,9 @@ export function startShizetsuTimer(
   const startedAt = performance.now()
   stopShizetsuTimer()
   currentPhase = phase
+  activeOptions = options
 
-  if (options.recoverFromFirstFloor && options.seVolume > 0) {
+  if (options.recoverFromFirstFloor && options.seVolume > 0 && (options.recoveryVolumeScale ?? 1) > 0) {
     recoverySignal.volume(options.seVolume * (options.recoveryVolumeScale ?? 1))
     recoverySignal.play()
   }
@@ -152,6 +160,7 @@ export function startShizetsuTimer(
   scheduleSignal(end)
   schedule(end, () => {
     currentPhase = null
+    activeOptions = null
     finished = true
     onFinish()
   })
