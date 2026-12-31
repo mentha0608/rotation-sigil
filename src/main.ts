@@ -1,6 +1,7 @@
 import { getClickVolume, setClickVolume, installButtonClicks, playButtonClick, playAudioPreview, stopAudioPreview, type PreviewKind } from './uiAudio'
 import { createMetronome } from './sharedMetronome'
 import './style.css'
+import { idleReadout, rubeReadout, aulReadout, shizetsuReadout, formatReadout } from './timerReadout'
 import {
   startAulmodTimer,
   stopAulmodTimer,
@@ -135,6 +136,8 @@ let showShidoTimerRotation = false
 let shizetsuPartySize: ShizetsuPartySize = 4
 let overlayOpacity = 50
 let combatFontScale = 100
+let timerAboveRotation = false
+let compactTimerLayout = false
 let shizetsuFirstFloorSeconds: ShizetsuFirstFloorSeconds = 5
 let ruberangisLeadSeconds: 7 | 10 = 7
 let ruberangisPlayNextVoice = true
@@ -153,6 +156,8 @@ const STORAGE_KEYS = {
   monsterId: 'rotation-sigil:selectedMonsterId',
   overlayOpacity: 'rotation-sigil:overlayOpacity',
   combatFontScale: 'rotation-sigil:combatFontScale',
+  timerAboveRotation: 'rotation-sigil:timerAboveRotation',
+  compactTimerLayout: 'rotation-sigil:compactTimerLayout',
   shizetsuFirstFloorSeconds: 'rotation-sigil:shizetsuFirstFloorSeconds',
   ruberangisLeadSeconds: 'rotation-sigil:ruberangisLeadSeconds',
   ruberangisPlayNextVoice: 'rotation-sigil:ruberangisPlayNextVoice',
@@ -468,8 +473,95 @@ const startShidoBoundary = (phase: ShizetsuPhase, recoverFromFirstFloor = false)
   moveToPhase(phase)
 }
 
+// Compact controls retain the same data attributes as the standard controls.
+type CompactAction = { label: string; start: string; recover: string; recoveryLabel: string; help: string; color: string; active?: boolean }
+const renderCompactTimer = (kind: 'rube' | 'aulmod' | 'shizetsu', running: boolean, actions: CompactAction[], header = '') => {
+  const prefix = kind === 'rube' ? 'ruberangis' : kind
+  const minus = kind === 'aulmod' ? 'aulmod-minus' : prefix + '-adjust-minus'
+  const plus = kind === 'aulmod' ? 'aulmod-plus' : prefix + '-adjust-plus'
+  return `
+    <section class="ruberangis-timer-panel compact-timer-panel" data-compact-timer="${kind}">
+      ${header}
+      <div class="compact-timer-grid">
+        <div class="compact-timer-view">
+          <div class="compact-timer-readout" data-compact-readout data-color="gray">
+            <span data-compact-label hidden></span>
+            <strong data-compact-number>計測開始待ち</strong>
+            <span data-compact-status></span>
+          </div>
+          <button type="button" class="ruberangis-timer-mini-button ruberangis-timer-stop compact-timer-stop"
+            data-${prefix}-stop ${running ? '' : 'disabled'}>停止</button>
+        </div>
+        <div class="compact-timer-actions">
+          ${actions.map(action => `
+            <div class="compact-timer-action">
+              <button type="button" class="ruberangis-timer-button ${action.color}${action.active ? ' active' : ''}" ${action.start}>${action.label}</button>
+              <button type="button" class="ruberangis-timer-adjust-button ${action.color}" ${action.recover}
+                title="${escapeHtml(action.help)}" aria-label="${escapeHtml(action.recoveryLabel + '：' + action.help)}">${action.recoveryLabel}</button>
+            </div>`).join('')}
+          <div class="ruberangis-timer-adjust-buttons">
+            <button type="button" class="ruberangis-timer-adjust-button" data-${minus} ${running ? '' : 'disabled'}>−0.5秒</button>
+            <button type="button" class="ruberangis-timer-adjust-button" data-${plus} ${running ? '' : 'disabled'}>＋0.5秒</button>
+          </div>
+        </div>
+      </div>
+    </section>`
+}
+
+const updateCompactTimerDisplay = () => {
+  if (!compactTimerLayout) return
+  const panel = document.querySelector<HTMLElement>('[data-compact-timer]')
+  if (!panel) return
+  const r = getRuberangisTimerSnapshot()
+  const a = getAulmodTimerSnapshot()
+  const sh = getShizetsuTimerSnapshot()
+  const kind = panel.dataset.compactTimer
+  const readout = kind === 'rube' ? (r.running ? rubeReadout(r, ruberangisLeadSeconds) : idleReadout())
+    : kind === 'aulmod' ? (a.running ? aulReadout(a) : idleReadout())
+    : sh.currentPhase ? shizetsuReadout(sh) : idleReadout(sh.finished)
+  const status = kind === 'rube' && r.running ? (r.mode === 'circle' ? 'サークル' : 'グランド')
+    : kind === 'shizetsu' && sh.currentPhase ? sh.currentPhase + ' フェーズ' : ''
+  const view = document.querySelector<HTMLElement>('[data-compact-readout]')
+  const number = document.querySelector<HTMLElement>('[data-compact-number]')
+  const label = document.querySelector<HTMLElement>('[data-compact-label]')
+  const statusEl = document.querySelector<HTMLElement>('[data-compact-status]')
+  if (view) view.dataset.color = readout.color
+  if (number) {
+    const value = formatReadout(readout)
+    if (number.textContent !== value) number.textContent = value
+    number.classList.toggle('word', Boolean(readout.word))
+  }
+  if (label) {
+    if (label.textContent !== readout.label) label.textContent = readout.label
+    label.hidden = !readout.label
+  }
+  if (statusEl) {
+    if (statusEl.textContent !== status) statusEl.textContent = status
+    statusEl.hidden = !status
+  }
+}
+
 const renderShizetsuTimer = () => {
   const { currentPhase, finished } = getShizetsuTimerState()
+  if (compactTimerLayout) {
+    const header = `<div class="compact-shizetsu-header">
+      <div class="shizetsu-party-controls">
+        <span class="${shizetsuPartySize === 4 ? 'selected' : ''}">4人用</span>
+        <button type="button" class="shizetsu-party-switch" role="switch"
+          aria-label="8人用タイマー" aria-checked="${shizetsuPartySize === 8}"
+          data-shizetsu-party ${currentPhase ? 'disabled' : ''}></button>
+        <span class="${shizetsuPartySize === 8 ? 'selected' : ''}">8人用</span>
+      </div>
+      <label class="shizetsu-rotation-toggle"><input type="checkbox" data-shido-rotation ${showShidoTimerRotation ? 'checked' : ''}>
+        <span>ローテ表を表示</span></label>
+    </div>`
+    return renderCompactTimer('shizetsu', Boolean(currentPhase), (['HP50', 'HP25'] as const).map(phase => ({
+      label: phase + ' 死絶開始', start: 'data-shizetsu-phase="' + phase + '" aria-pressed="' + (currentPhase === phase) + '"',
+      recover: 'data-shizetsu-phase="' + phase + '" data-shizetsu-recover',
+      recoveryLabel: phase + ' 押し忘れ', help: '初回の床が出ている間に押す',
+      color: 'shizetsu-' + phase.toLowerCase(), active: currentPhase === phase,
+    })), header)
+  }
   const buttons = (['HP50', 'HP25'] as const).map((phase) => `
     <button type="button" data-shizetsu-phase="${phase}"
       class="ruberangis-timer-button shizetsu-${phase.toLowerCase()}${currentPhase === phase ? ' active' : ''}"
@@ -652,6 +744,7 @@ const renderApp = () => {
     return
   }
 
+  const settingsScroll = document.querySelector<HTMLElement>('.settings-panel')?.scrollTop ?? 0
   const levelText = monster.level ? ` ${escapeHtml(monster.level)}` : ''
   const ruberangisLevel = getRuberangisLevel(monster)
   const ruberangisTimerSnapshot = ruberangisLevel
@@ -735,7 +828,11 @@ const renderApp = () => {
     : `<div class="rotation-list-grid${getPhaseLayoutClass(phase)}">${rotationCardsHtml}</div>`
 
   const aulmodRunning = getAulmodTimerSnapshot().running
-  const aulmodTimerHtml = (isAulmodLv3 || monster.id === 'aulmod_lv2') ? `
+  const aulmodTimerHtml = (isAulmodLv3 || monster.id === 'aulmod_lv2') ? compactTimerLayout
+    ? renderCompactTimer('aulmod', aulmodRunning, [{
+      label: '終わりなき運命の円舞', start: 'data-aulmod-start', recover: 'data-aulmod-recover',
+      recoveryLabel: '円舞押し忘れ', help: '円陣出現の約1秒後に押す', color: 'ruberangis-timer-circle', active: aulmodRunning,
+    }]) : `
     <section class="ruberangis-timer-panel aulmod-timer-panel">
       <div class="aulmod-timer-readouts">
         <div class="aulmod-readout aulmod-circle-readout">
@@ -765,6 +862,13 @@ const renderApp = () => {
     ? (() => {
         const isRunning = ruberangisTimerSnapshot?.running ?? false
         const mode = ruberangisTimerSnapshot?.mode ?? null
+
+        if (compactTimerLayout) return renderCompactTimer('rube', isRunning, [
+          { label: 'サークルカラミティ', start: 'data-ruberangis-circle', recover: 'data-ruberangis-recover-circle',
+            recoveryLabel: 'サークル押し忘れ', help: '初回の黄色床が出ている間に押す', color: 'ruberangis-timer-circle', active: mode === 'circle' },
+          { label: 'グランドカラミティ', start: 'data-ruberangis-grand', recover: 'data-ruberangis-recover-grand',
+            recoveryLabel: 'グランド押し忘れ', help: '初回の虹床が出ている間に押す', color: 'ruberangis-timer-grand', active: mode === 'grand' },
+        ])
 
         const statusText =
           isRunning && mode === 'circle'
@@ -848,6 +952,16 @@ const renderApp = () => {
   const shidoTimerSelected = isShidoTimerSelected()
   const shizetsuTimerHtml = shidoTimerSelected ? renderShizetsuTimer() : ''
   const rotationVisible = !shidoTimerSelected || showShidoTimerRotation
+  const timerHtml = shizetsuTimerHtml + ruberangisTimerHtml + aulmodTimerHtml
+  const rotationHtml = rotationVisible ? `
+    <div class="list-header phase-header">
+      <div class="tabs phase-tabs phase-tabs-inline">${phaseTabsHtml}</div>
+    </div>
+    ${rotationGridHtml}
+  ` : ''
+
+const boundedRotationHtml = timerHtml && rotationHtml
+    ? '<div class="timer-rotation-scroll">' + rotationHtml + '</div>' : rotationHtml
 
 const settingsPanelHtml = isSettingsOpen
   ? `
@@ -882,6 +996,38 @@ const settingsPanelHtml = isSettingsOpen
           >
       </label>
 
+      <div class="settings-choice-row" role="group" aria-label="タイマーとローテーションの表示順">
+        <span>表示順</span>
+        <div class="settings-choice-buttons">
+          ${(['rotation', 'timer'] as const).map(order => `
+            <label class="layout-choice">
+              <input type="radio" name="timer-position" value="${order}" ${timerAboveRotation === (order === 'timer') ? 'checked' : ''} data-timer-position>
+              <span class="layout-choice-card">
+                <span class="layout-preview layout-preview-order" aria-hidden="true">
+                  ${(order === 'rotation' ? ['rotation', 'timer'] : ['timer', 'rotation']).map(part =>
+                    `<span class="preview-part preview-${part}">${part === 'timer' ? 'タイマー' : 'ローテーション'}</span>`).join('')}
+                </span>
+                <span class="layout-choice-label">${order === 'rotation' ? 'ローテが上' : 'タイマーが上'}</span>
+              </span>
+            </label>`).join('')}
+        </div>
+      </div>
+      <div class="settings-choice-row" role="group" aria-label="タイマー配置">
+        <span>タイマー配置</span>
+        <div class="settings-choice-buttons">
+          ${(['standard', 'compact'] as const).map(layout => `
+            <label class="layout-choice">
+              <input type="radio" name="timer-layout" value="${layout}" ${compactTimerLayout === (layout === 'compact') ? 'checked' : ''} data-timer-layout>
+              <span class="layout-choice-card">
+                <span class="layout-preview layout-preview-${layout}" aria-hidden="true">
+                  <span class="preview-readout"><strong>18.5</strong>${layout === 'compact' ? '<span class="preview-stop"></span>' : ''}</span>
+                  <span class="preview-buttons"><span></span><span></span><span></span><span></span><span></span>${layout === 'standard' ? '<span class="preview-stop"></span>' : ''}</span>
+                </span>
+                <span class="layout-choice-label">${layout === 'standard' ? '標準（縦型）' : 'コンパクト（横型）'}</span>
+              </span>
+            </label>`).join('')}
+        </div>
+      </div>
       <section class="settings-group">
         <h4>共通音声設定</h4>
         ${settingsVolumeHtml('音声案内の音量', 'voice', ruberangisVoiceVolume, 'voice')}
@@ -1022,20 +1168,8 @@ const settingsPanelHtml = isSettingsOpen
           </div>
         ` : ''}
         </div>
-        <section class="list-panel">
-          ${shizetsuTimerHtml}
-          ${rotationVisible ? `
-          <div class="list-header phase-header">
-            <div class="tabs phase-tabs phase-tabs-inline">
-              ${phaseTabsHtml}
-            </div>
-          </div>
-
-          ${rotationGridHtml}
-
-          ` : ''}
-          ${ruberangisTimerHtml}
-          ${aulmodTimerHtml}
+        <section class="list-panel${timerHtml ? ' has-timer' : ''}">
+          ${timerAboveRotation ? timerHtml + boundedRotationHtml : boundedRotationHtml + timerHtml}
         </section>
 
         ${settingsPanelHtml}
@@ -1045,7 +1179,10 @@ const settingsPanelHtml = isSettingsOpen
   `
 
   bindEvents()
+  const settings = document.querySelector<HTMLElement>('.settings-panel')
+  if (settings) settings.scrollTop = settingsScroll
   updateAulmodTimerDisplay()
+  updateCompactTimerDisplay()
 }
 
 // ===== 9. スマホ用スクロール補助 =====
@@ -1283,6 +1420,27 @@ const bindEvents = () => {
     applyCombatFontScale()
 
     if (fontScaleLabel) fontScaleLabel.textContent = `文字サイズ：${combatFontScale}%`
+  })
+
+  document.querySelectorAll<HTMLInputElement>('[data-timer-position]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return
+      timerAboveRotation = radio.value === 'timer'
+      localStorage.setItem(STORAGE_KEYS.timerAboveRotation, String(timerAboveRotation))
+      // 表示順だけを変更。計測・音声には触れない。
+      renderApp()
+      document.querySelector<HTMLInputElement>(`[data-timer-position][value="${radio.value}"]`)?.focus()
+    })
+  })
+
+  document.querySelectorAll<HTMLInputElement>('[data-timer-layout]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return
+      compactTimerLayout = radio.value === 'compact'
+      localStorage.setItem(STORAGE_KEYS.compactTimerLayout, String(compactTimerLayout))
+      renderApp()
+      document.querySelector<HTMLInputElement>(`[data-timer-layout][value="${radio.value}"]`)?.focus()
+    })
   })
 
   document.querySelectorAll<HTMLInputElement>('[data-shizetsu-first-floor]').forEach((radio) => {
@@ -1594,6 +1752,8 @@ const loadRotationData = async () => {
 
 overlayOpacity = getSavedOverlayOpacity()
 combatFontScale = getSavedCombatFontScale()
+timerAboveRotation = localStorage.getItem(STORAGE_KEYS.timerAboveRotation) === 'true'
+compactTimerLayout = localStorage.getItem(STORAGE_KEYS.compactTimerLayout) === 'true'
 shizetsuFirstFloorSeconds = parseShizetsuFirstFloorSeconds(
   localStorage.getItem(STORAGE_KEYS.shizetsuFirstFloorSeconds),
 )
@@ -1618,4 +1778,4 @@ applyCombatFontScale()
 applyRuberangisTimerSettings()
 applyDecorations()
 loadRotationData()
-window.setInterval(pulseCommonMetronome, 100)
+window.setInterval(() => { pulseCommonMetronome(); updateCompactTimerDisplay() }, 100)

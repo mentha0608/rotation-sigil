@@ -8,6 +8,7 @@ import type { CalamityMode } from './ruberangisTimer'
 import type { ShizetsuPhase } from './shizetsuTimer'
 import { timerAudioBase } from './timerAudioPath'
 import './timer.css'
+import { idleReadout, rubeReadout, aulReadout, shizetsuReadout, formatReadout, type TimerReadout as Readout } from './timerReadout'
 
 type Boss = 'rube' | 'aulmod' | 'shizetsu'
 type Preset = 'rube2' | 'rube3' | 'aulmod2' | 'aulmod3' | 'shizetsu4' | 'shizetsu8'
@@ -122,25 +123,12 @@ function adjust(dir:1|-1) {
   else adjustShizetsuTimer(dir)
   void requestWake()
 }
-type Readout = { ms:number; label:string; color:'green'|'yellow'|'red'|'gray'; key:string; word?:string }
 function readout(): Readout {
-  if(!active) return {ms:0,label:'',color:finished?'green':'gray',key:'idle',word:finished?'境界終了':'計測開始待ち'}
+  if(!active) return idleReadout(finished)
   const b=boss()
-  if(b==='rube'){
-    const r=getRuberangisTimerSnapshot(), p=r.phase
-    const current=p?.currentText.replace(/^[➀➁➂➃➄➅①②③④⑤⑥]\s*/,'') ?? ''
-    let label=r.mode==='circle' ? (r.level===2?'サークル床':current) : (p?.noteText??'')
-    if(r.mode==='circle' && p?.noteText==='遅い') label+='（遅い）'
-    return {ms:r.remainingMs,label:label&&label!=='-'?label:'次の床まで',color:r.remainingMs<=s().lead*1000?'yellow':'green',key:'rube:'+r.phaseIndex}
-  }
-  if(b==='aulmod'){
-    const a=getAulmodTimerSnapshot()
-    if(a.waitingForBlast) return {ms:0,label:'',color:'red',key:'blast',word:'判定待ち'}
-    if(a.inCircle) return {ms:a.avoidRemainingMs,label:'避難期限まで',color:'yellow',key:'avoid'}
-    return {ms:a.circleRemainingMs,label:'次の円陣出現',color:'green',key:'circle'}
-  }
-  const sh=getShizetsuTimerSnapshot()
-  return {ms:sh.remainingMs,label:sh.kind==='end'?'境界終了まで':'次の床まで',color:sh.remainingMs<=sh.warningMs?'yellow':'green',key:sh.kind}
+  if(b==='rube') return rubeReadout(getRuberangisTimerSnapshot(),s().lead)
+  if(b==='aulmod') return aulReadout(getAulmodTimerSnapshot())
+  return shizetsuReadout(getShizetsuTimerSnapshot())
 }
 function pulse(r:Readout) {
   const cfg=s()
@@ -153,7 +141,7 @@ function refreshReadout(r:Readout) {
   el.dataset.color=r.color
   const num=el.querySelector<HTMLElement>('[data-number]')!
   const lab=el.querySelector<HTMLElement>('[data-label]')!
-  const value=r.word ?? (Math.max(0,r.ms)/1000).toFixed(1)+' 秒'
+  const value=formatReadout(r)
   if(num.textContent!==value) num.textContent=value
   num.classList.toggle('word',Boolean(r.word))
   if(lab.textContent!==r.label) lab.textContent=r.label

@@ -210,3 +210,207 @@ test('Timer Edition all 6 presets save click volume and retain start/adjust/stop
   assert.equal(h.root.querySelector('[data-action="stop"]').disabled,true)
  }
 })
+
+const savedPositionKey='rotation-sigil:timerAboveRotation'
+const orderInHtml=h=>{
+  const html=h.root.innerHTML
+  const timer=html.indexOf('<section class="ruberangis-timer-panel')
+  const rotation=html.indexOf('<div class="list-header phase-header">')
+  return {timer,rotation}
+}
+const choosePosition=async(h,value)=>{
+  const radio=h.root.querySelectorAll('[data-timer-position]').find(r=>r.value===value)
+  assert.ok(radio,'position option exists')
+  radio.checked=true;await radio.emit('change')
+  assert.equal(h.stored.get(savedPositionKey),String(value==='timer'))
+  assert.ok(h.root.querySelectorAll('[data-timer-position]').find(r=>r.value===value).checked)
+}
+
+test('ordinary UI all 6 timers reorder their panels without interrupting a running timer (mock DOM)',async()=>{
+ const cases=[
+  ['ruberangis_lv2','ruberangisTimer','[data-ruberangis-circle]','getRuberangisTimerSnapshot','remainingMs'],
+  ['ruberangis_lv3','ruberangisTimer','[data-ruberangis-circle]','getRuberangisTimerSnapshot','remainingMs'],
+  ['aulmod_lv2','aulmodTimer','[data-aulmod-start]','getAulmodTimerSnapshot','circleRemainingMs'],
+  ['aulmod_lv3','aulmodTimer','[data-aulmod-start]','getAulmodTimerSnapshot','circleRemainingMs'],
+  ['shido_timer','shizetsuTimer','[data-shizetsu-phase="HP50"]','getShizetsuTimerSnapshot','remainingMs',4],
+  ['shido_timer','shizetsuTimer','[data-shizetsu-phase="HP50"]','getShizetsuTimerSnapshot','remainingMs',8],
+ ]
+ for(const [monster,mod,start,snapshot,remaining,party] of cases){
+  const h=harness({monster});h.load('main')
+  await new Promise(resolve=>setImmediate(resolve))
+  if(party){
+   assert.equal(orderInHtml(h).rotation,-1)
+   if(party===8)await h.root.querySelector('[data-shizetsu-party]').emit('click')
+   const toggle=h.root.querySelector('[data-shido-rotation]')
+   toggle.checked=true;await toggle.emit('change')
+  }
+  let order=orderInHtml(h)
+  assert.ok(order.rotation>=0&&order.timer>order.rotation,monster+' rotation first')
+  await h.root.querySelector(start).emit('click')
+  const read=h.load(mod)[snapshot],before=read(),stops=h.stops.length
+  await h.root.querySelector('[data-settings-open]').emit('click')
+  await choosePosition(h,'timer')
+  order=orderInHtml(h)
+  assert.ok(order.timer>=0&&order.rotation>order.timer,monster+' timer first')
+  assert.deepEqual(read(),before,monster+' timer state preserved')
+  assert.equal(h.stops.length,stops,monster+' audio preserved')
+  h.advance(500)
+  assert.ok(Math.abs(read()[remaining]-(before[remaining]-500))<1,monster+' timer continues')
+  await choosePosition(h,'rotation')
+  order=orderInHtml(h)
+  assert.ok(order.rotation>=0&&order.timer>order.rotation,monster+' reversed')
+  await h.root.querySelector('[data-settings-close]').emit('click')
+  if(party){
+   const toggle=h.root.querySelector('[data-shido-rotation]');toggle.checked=false;await toggle.emit('change')
+   assert.equal(orderInHtml(h).rotation,-1)
+   assert.ok(orderInHtml(h).timer>=0)
+  }
+ }
+})
+
+test('display order is global and restores after restart; non-timer bosses stay unchanged (mock DOM)',async()=>{
+ const h=harness({monster:'ruberangis_lv2'});h.load('main')
+ await new Promise(resolve=>setImmediate(resolve))
+ await h.root.querySelector('[data-settings-open]').emit('click')
+ await choosePosition(h,'timer')
+ await h.root.querySelector('[data-settings-close]').emit('click')
+ const manifest=JSON.parse(fs.readFileSync(path.join(base,'public/data/manifest.json'),'utf8')).monsters
+ for(const monster of ['noxeria_lv1','aulmod_lv3','ruberangis_lv3']){
+  const select=h.root.querySelector('[data-monster-select]')
+  select.value=String(manifest.findIndex(m=>m.id===monster))
+  await select.emit('change')
+  const order=orderInHtml(h)
+  if(monster==='noxeria_lv1'){assert.equal(order.timer,-1);assert.ok(order.rotation>=0)}
+  else assert.ok(order.timer>=0&&order.rotation>order.timer)
+ }
+ const restarted=harness({monster:'aulmod_lv2'})
+ restarted.stored.set(savedPositionKey,h.stored.get(savedPositionKey))
+ restarted.load('main');await new Promise(resolve=>setImmediate(resolve))
+ const order=orderInHtml(restarted)
+ assert.ok(order.timer>=0&&order.rotation>order.timer)
+ await restarted.root.querySelector('[data-settings-open]').emit('click')
+ assert.ok(restarted.root.querySelectorAll('[data-timer-position]').find(r=>r.value==='timer').checked)
+ const mobile=harness({preset:'rube2'});mobile.load('timerMain')
+ await mobile.root.querySelector('[data-action="settings"]').emit('click')
+ assert.equal(mobile.root.querySelector('[data-timer-position]'),null)
+})
+
+const compactKey='rotation-sigil:compactTimerLayout'
+const chooseLayout=async(h,value)=>{
+ const radio=h.root.querySelectorAll('[data-timer-layout]').find(r=>r.value===value)
+ assert.ok(radio)
+ radio.checked=true;await radio.emit('change')
+ assert.equal(h.stored.get(compactKey),String(value==='compact'))
+ assert.ok(h.root.querySelectorAll('[data-timer-layout]').find(r=>r.value===value).checked)
+}
+const color=h=>h.root.querySelector('[data-compact-readout]').dataset.color
+const number=h=>h.root.querySelector('[data-compact-number]').textContent
+const label=h=>h.root.querySelector('[data-compact-label]').textContent
+
+test('compact layout all six timers: live switch, active controls, adjustment, recovery, stop; no duplicate controls',async()=>{
+ const cases=[
+  ['ruberangis_lv2','ruberangisTimer','getRuberangisTimerSnapshot','remainingMs','running','ruberangis-adjust','ruberangis-stop', [['[data-ruberangis-circle]','[data-ruberangis-recover-circle]'],['[data-ruberangis-grand]','[data-ruberangis-recover-grand]']]],
+  ['ruberangis_lv3','ruberangisTimer','getRuberangisTimerSnapshot','remainingMs','running','ruberangis-adjust','ruberangis-stop', [['[data-ruberangis-circle]','[data-ruberangis-recover-circle]'],['[data-ruberangis-grand]','[data-ruberangis-recover-grand]']]],
+  ['aulmod_lv2','aulmodTimer','getAulmodTimerSnapshot','circleRemainingMs','running','aulmod','aulmod-stop', [['[data-aulmod-start]','[data-aulmod-recover]']]],
+  ['aulmod_lv3','aulmodTimer','getAulmodTimerSnapshot','circleRemainingMs','running','aulmod','aulmod-stop', [['[data-aulmod-start]','[data-aulmod-recover]']]],
+  ...[4,8].map(party=>['shido_timer','shizetsuTimer','getShizetsuTimerSnapshot','remainingMs','currentPhase','shizetsu-adjust','shizetsu-stop', [['[data-shizetsu-phase="HP50"]','HP50'],['[data-shizetsu-phase="HP25"]','HP25']],party])
+ ]
+ for(const [monster,mod,snapshot,remaining,running,adjust,stop,actions,party] of cases){
+  const h=harness({monster});h.load('main');await new Promise(resolve=>setImmediate(resolve))
+  if(party){
+   if(party===8)await h.root.querySelector('[data-shizetsu-party]').emit('click')
+   const toggle=h.root.querySelector('[data-shido-rotation]');toggle.checked=true;await toggle.emit('change')
+  }
+  assert.equal(h.root.querySelector('[data-compact-timer]'),null)
+  await h.root.querySelector(actions[0][0]).emit('click')
+  const read=h.load(mod)[snapshot], before=read(), stops=h.stops.length
+  await h.root.querySelector('[data-settings-open]').emit('click')
+  await chooseLayout(h,'compact')
+  await choosePosition(h,'timer')
+  assert.deepEqual(read(),before)
+  assert.equal(h.stops.length,stops)
+  assert.ok(h.root.querySelector('.timer-rotation-scroll'))
+  assert.equal(h.root.querySelectorAll('[data-'+stop+']').length,1)
+  assert.equal(h.root.querySelector('[data-'+stop+']').disabled,false)
+  assert.match(number(h),/秒$/)
+  assert.ok(orderInHtml(h).timer<orderInHtml(h).rotation)
+  await chooseLayout(h,'standard')
+  assert.deepEqual(read(),before)
+  assert.equal(h.root.querySelector('[data-compact-timer]'),null)
+  await chooseLayout(h,'compact')
+  assert.deepEqual(read(),before)
+  await h.root.querySelector('[data-settings-close]').emit('click')
+  h.advance(500);assert.equal(read()[remaining],before[remaining]-500)
+  for(const [start,recover] of actions){
+   await h.root.querySelector(start).emit('click')
+   assert.ok(read()[running])
+   const initial=read()[remaining]
+   await h.root.querySelector('[data-'+adjust+'-plus]').emit('click')
+   assert.equal(read()[remaining],initial+500)
+   await h.root.querySelector('[data-'+adjust+'-minus]').emit('click')
+   assert.equal(read()[remaining],initial)
+   const recovery=party?h.root.querySelectorAll('[data-shizetsu-recover]').find(n=>n.dataset.shizetsuPhase===recover):h.root.querySelector(recover)
+   assert.ok(recovery)
+   await recovery.emit('click')
+   assert.ok(read()[running])
+   await h.root.querySelector('[data-'+stop+']').emit('click')
+   assert.ok(!read()[running]);assert.equal(color(h),'gray')
+   assert.equal(number(h),'計測開始待ち')
+  }
+  if(party){
+   const toggle=h.root.querySelector('[data-shido-rotation]');toggle.checked=false;await toggle.emit('change')
+   assert.equal(h.root.querySelector('.timer-rotation-scroll'),null)
+   assert.ok(h.root.querySelector('[data-compact-timer]'))
+  }
+ }
+})
+
+test('shared readout: rube lead settings, aul phases, shizetsu actual floor warning and finish',async()=>{
+ const r=harness({monster:'ruberangis_lv3'});r.stored.set(compactKey,'true');r.load('main');await new Promise(resolve=>setImmediate(resolve))
+ await r.root.querySelector('[data-ruberangis-circle]').emit('click')
+ assert.equal(color(r),'yellow')
+ const re=r.load('ruberangisTimer')
+ r.advance(re.getRuberangisTimerSnapshot().remainingMs+100)
+ assert.equal(color(r),'green')
+ assert.notEqual(label(r),'')
+ let rem=re.getRuberangisTimerSnapshot().remainingMs
+ r.advance(rem-8500)
+ assert.equal(color(r),'green')
+ await r.root.querySelector('[data-settings-open]').emit('click')
+ const lead=r.root.querySelectorAll('[data-ruberangis-lead]').find(n=>n.value==='10')
+ assert.ok(lead)
+ lead.checked=true;await lead.emit('change');r.advance(100)
+ assert.equal(color(r),'yellow')
+ for(const level of [2,3]){
+  const a=harness({monster:'aulmod_lv'+level});a.stored.set(compactKey,'true');a.load('main');await new Promise(resolve=>setImmediate(resolve))
+  await a.root.querySelector('[data-aulmod-start]').emit('click')
+  assert.equal(color(a),'green');assert.equal(label(a),'次の円陣出現')
+  a.advance(8000);assert.equal(color(a),'yellow');assert.equal(label(a),'避難期限まで')
+  a.advance(12000);assert.equal(color(a),'red');assert.equal(number(a),'判定待ち')
+  a.advance(3000);assert.equal(color(a),'green')
+ }
+ const sh=harness({monster:'shido_timer'});sh.stored.set(compactKey,'true');sh.load('main');await new Promise(resolve=>setImmediate(resolve))
+ await sh.root.querySelector('[data-shizetsu-phase="HP50"]').emit('click')
+ assert.equal(label(sh),'次の床まで');assert.equal(color(sh),'yellow')
+ sh.advance(6000);assert.equal(color(sh),'green')
+ sh.advance(54000);assert.equal(number(sh),'境界終了')
+})
+
+test('compact layout preference persists, applies across bosses, leaves non-timer and Timer Edition layout unchanged',async()=>{
+ const h=harness({monster:'aulmod_lv3'});h.load('main');await new Promise(resolve=>setImmediate(resolve))
+ await h.root.querySelector('[data-settings-open]').emit('click');await chooseLayout(h,'compact')
+ await h.root.querySelector('[data-settings-close]').emit('click')
+ const manifest=JSON.parse(fs.readFileSync(path.join(base,'public/data/manifest.json'),'utf8')).monsters
+ for(const monster of ['ruberangis_lv3','noxeria_lv1','shido_timer','aulmod_lv2']){
+  const select=h.root.querySelector('[data-monster-select]');select.value=String(manifest.findIndex(m=>m.id===monster));await select.emit('change')
+  assert.equal(Boolean(h.root.querySelector('[data-compact-timer]')),monster!=='noxeria_lv1')
+  if(monster==='noxeria_lv1')assert.equal(h.root.querySelector('.has-timer'),null)
+ }
+ const restarted=harness({monster:'ruberangis_lv2'});restarted.stored.set(compactKey,h.stored.get(compactKey));restarted.load('main')
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.ok(restarted.root.querySelector('[data-compact-timer]'))
+ const mobile=harness({preset:'rube3'});mobile.stored.set(compactKey,'true');mobile.load('timerMain')
+ assert.equal(mobile.root.querySelector('[data-compact-timer]'),null)
+ await mobile.root.querySelector('[data-action="settings"]').emit('click')
+ assert.equal(mobile.root.querySelector('[data-timer-layout]'),null)
+})

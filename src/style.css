@@ -1720,3 +1720,241 @@ body.overlay .aulmod-readout strong { font-size: calc(18px * var(--combat-font-s
 .settings-choice-buttons-5 { grid-template-columns:repeat(auto-fit,minmax(58px,1fr)); }
 
 .settings-panel { overflow-y:auto; }
+
+/* Timer-first layout: keep the HP tabs with the rotation and separate the panels. */
+.ruberangis-timer-panel + .phase-header { margin-top: 8px; }
+body.overlay .ruberangis-timer-panel + .phase-header { margin-top: 6px; }
+.settings-choice input[data-timer-position]:focus-visible + span { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+/* v0.9.2 — keep timer controls outside the rotation scroll region.
+   The full list still scrolls when the window is too short even for the controls. */
+.app:has(.list-panel.has-timer) {
+  box-sizing: border-box;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.app:has(.list-panel.has-timer) > .app-header { flex: none; }
+.app:has(.list-panel.has-timer) > .panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.app:has(.list-panel.has-timer) .monster-header { flex: none; }
+.list-panel.has-timer,
+body.overlay .list-panel.has-timer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.list-panel.has-timer > .ruberangis-timer-panel {
+  flex: none;
+  margin-top: 0;
+}
+.timer-rotation-scroll {
+  flex: 0 1 auto;
+  min-height: 45px;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.timer-rotation-scroll > .phase-header { margin-top: 0; }
+
+/* Shared compact timer panel. Timer Edition uses its own CSS. */
+.compact-timer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 8px;
+  align-items: stretch;
+}
+.compact-timer-view, .compact-timer-actions, .compact-timer-action {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+.compact-timer-view { gap: 6px; }
+.compact-timer-actions { justify-content: center; gap: 6px; }
+.compact-timer-readout {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px;
+  text-align: center;
+  border: 1px solid rgba(148, 163, 184, .26);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, .65);
+  color: #94a3b8;
+}
+body.overlay .compact-timer-readout { background: rgba(15, 23, 42, var(--overlay-row-bg)); }
+.compact-timer-readout[data-color="green"] { color: #4ade80; }
+.compact-timer-readout[data-color="yellow"] { color: #facc15; }
+.compact-timer-readout[data-color="red"] { color: #f87171; }
+.compact-timer-readout strong {
+  font-size: clamp(20px, 5vw, 32px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+.compact-timer-readout strong.word {
+  font-size: clamp(12px, 3vw, 20px);
+  white-space: normal;
+}
+.compact-timer-readout span {
+  color: inherit;
+  font-size: clamp(10px, 2vw, 13px);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.compact-timer-readout [data-compact-status] { color: #cbd5e1; font-size: 10px; }
+.compact-timer-panel .compact-timer-stop,
+body.overlay .compact-timer-panel .compact-timer-stop {
+  width: 100%;
+  min-height: 34px;
+  font-size: 12px;
+  background: rgba(153, 45, 57, .8);
+  border-color: #f87171;
+}
+.compact-timer-panel .compact-timer-stop:hover:not(:disabled) { background: #b43b48; }
+.compact-timer-actions .ruberangis-timer-button,
+body.overlay .compact-timer-actions .ruberangis-timer-button {
+  min-height: 36px;
+  padding: 4px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.compact-timer-actions .ruberangis-timer-adjust-button,
+body.overlay .compact-timer-actions .ruberangis-timer-adjust-button {
+  min-height: 22px;
+  padding: 2px 3px;
+  font-size: 10px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.compact-timer-actions .ruberangis-timer-adjust-buttons { margin-top: 0; }
+.compact-timer-actions .ruberangis-timer-adjust-buttons .ruberangis-timer-adjust-button {
+  min-height: 28px;
+}
+.compact-timer-actions .ruberangis-timer-circle { background: rgba(36, 91, 209, .36); }
+.compact-timer-actions .ruberangis-timer-grand { background: rgba(161, 112, 24, .35); }
+.compact-timer-actions .shizetsu-hp50 { background: rgba(161, 112, 24, .35); }
+.compact-timer-actions .shizetsu-hp25 { background: rgba(159, 39, 60, .35); }
+.compact-timer-actions .ruberangis-timer-button.active { box-shadow: inset 0 0 0 1px currentColor; }
+.compact-timer-actions .ruberangis-timer-button:hover,
+.compact-timer-actions .ruberangis-timer-adjust-button:hover:not(:disabled) { filter: brightness(1.3); }
+.compact-shizetsu-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.compact-shizetsu-header .shizetsu-party-controls { margin-bottom: 0; }
+.compact-shizetsu-header .shizetsu-rotation-toggle { margin-inline-start: 0; }
+
+/* At normal desktop width, put the two mode groups side by side inside the
+   right-hand control area, saving a further two rows of vertical space.
+   At narrow widths, the groups stay vertically stacked, as in the design. */
+.compact-timer-panel { container-type: inline-size; }
+@container (min-width: 500px) {
+  .compact-timer-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: center;
+  }
+  .compact-timer-actions > .ruberangis-timer-adjust-buttons,
+  [data-compact-timer="aulmod"] .compact-timer-action { grid-column: 1 / -1; }
+  .compact-timer-actions .ruberangis-timer-button,
+  body.overlay .compact-timer-actions .ruberangis-timer-button { min-height: 44px; }
+  .compact-timer-actions .ruberangis-timer-adjust-button,
+  body.overlay .compact-timer-actions .ruberangis-timer-adjust-button { min-height: 24px; }
+}
+
+/* Select the layout from its miniature preview, using native radio inputs. */
+.layout-choice { position: relative; min-width: 0; }
+.layout-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.layout-choice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 2px solid #344155;
+  border-radius: 9px;
+  background: #111827;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+.layout-choice input:checked + .layout-choice-card {
+  background: #1c3156;
+  border-color: #60a5fa;
+  color: #fff;
+}
+.layout-choice input:focus-visible + .layout-choice-card { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.layout-choice-label { font-size: 11px; font-weight: 700; text-align: center; }
+.layout-preview {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  height: 68px;
+  background: #101827;
+  border-radius: 5px;
+  padding: 4px;
+}
+.preview-part { display: grid; place-items: center; border-radius: 3px; font-size: 9px; color: white; }
+.preview-rotation { flex: 1; background: #334155; }
+.preview-timer { height: 22px; background: #245bb5; }
+.layout-preview-compact { flex-direction: row; align-items: stretch; }
+.preview-readout {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: #0b1423;
+  color: #4ade80;
+  padding: 3px;
+  border-radius: 3px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.preview-buttons { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 2px; }
+.preview-buttons > span { height: 7px; background: #3576d6; border-radius: 2px; }
+.preview-buttons > span:nth-child(even) { height: 4px; background: #40536d; }
+.preview-stop, .preview-buttons > .preview-stop {
+  display: block;
+  background: #a43b48;
+  border-radius: 2px;
+  height: 6px;
+  width: 100%;
+}
+.layout-preview-standard { gap: 2px; }
+.layout-preview-standard .preview-readout { padding: 0; flex: 0; font-size: 11px; }
+.layout-preview-standard .preview-buttons { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px; }
+.layout-preview-standard .preview-buttons > span { height: 7px; }
+.layout-preview-standard .preview-buttons > .preview-stop { height: 7px; }
+
+/* The settings overlay should use the available viewport even when a
+   timer-only panel is much shorter, and its close control stays reachable. */
+.app:has(.list-panel.has-timer) > .custom-titlebar { flex: none; }
+.app:has(.list-panel.has-timer):has(.settings-panel) > .panel { flex: 1 1 0; }
+.app:has(.list-panel.has-timer) .settings-header {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  padding-block: 4px;
+  background: #0b1423;
+}
+body.overlay .app:has(.list-panel.has-timer) .settings-header { top: -8px; }
